@@ -26,6 +26,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.faris1del.scannerresi.data.PrimeDatabase
 import com.faris1del.scannerresi.data.ShipmentEntity
+import com.faris1del.scannerresi.finance.ShipmentFinancialProcessor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -448,13 +449,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 } catch (_: Exception) {
                     -1L
                 }
+                val financeMessage = if (inserted >= 0L) {
+                    try {
+                        ShipmentFinancialProcessor(database).process(value).message
+                    } catch (error: Exception) {
+                        "Resi tersimpan, tetapi proses keuangan gagal: " + (error.message ?: "kesalahan database")
+                    }
+                } else ""
                 runOnUiThread {
                     pendingWrites.remove(value)
                     if (inserted >= 0L) {
                         shippedHistory.add(value)
                         numbers.add(value)
                         tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
-                        outputView.text = "SCAN BERHASIL ✓\n" + value + "\n\n" + numbers.toList().asReversed().joinToString("\n")
+                        outputView.text = "SCAN BERHASIL ✓\n" + value + "\n" + financeMessage + "\n\n" + numbers.toList().asReversed().joinToString("\n")
                         saveNumbers()
                         refreshCount()
                     } else {
