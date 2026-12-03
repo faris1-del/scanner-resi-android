@@ -105,5 +105,5 @@ data class UnmappedMarketplaceSku(
     val marketplace: String,
     val externalKey: String,
     val productName: String,
-    val lineCount: Int
+    val lineCount: Long
 )
