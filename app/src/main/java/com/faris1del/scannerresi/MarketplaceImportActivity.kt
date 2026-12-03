@@ -6,18 +6,26 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.room.withTransaction
+import com.faris1del.scannerresi.data.PendingOrderEntity
+import com.faris1del.scannerresi.data.PendingOrderLineEntity
+import com.faris1del.scannerresi.data.PrimeDatabase
+import com.faris1del.scannerresi.importing.MarketplaceOrderParser
 import com.faris1del.scannerresi.importing.RowMappingResult
-import com.faris1del.scannerresi.importing.ShopeeOrderRowMapper
 import com.faris1del.scannerresi.importing.XlsxWorkbookReader
-import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MarketplaceImportActivity : AppCompatActivity() {
     private lateinit var resultView: TextView
-    private val worker = Executors.newSingleThreadExecutor()
+    private val database by lazy { PrimeDatabase.getInstance(applicationContext) }
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) inspectWorkbook(uri)
+        if (uri != null) importWorkbook(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,7 +41,7 @@ class MarketplaceImportActivity : AppCompatActivity() {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         content.addView(TextView(this).apply {
-            text = "Pilih file XLSX marketplace untuk membaca dan memeriksa baris pesanan."
+            text = "Impor pesanan Shopee atau TikTok Shop/Tokopedia. Baris produk dalam satu pesanan akan digabung berdasarkan ID pesanan."
             textSize = 14f
             setPadding(0, 16, 0, 20)
         })
@@ -56,44 +64,91 @@ class MarketplaceImportActivity : AppCompatActivity() {
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
-    private fun inspectWorkbook(uri: Uri) {
-        resultView.text = "Membaca workbook..."
-        worker.execute {
+    private fun importWorkbook(uri: Uri) {
+        resultView.text = "Membaca dan menyimpan pesanan..."
+        lifecycleScope.launch {
             val report = runCatching {
-                val workbook = XlsxWorkbookReader.read(contentResolver, uri)
-                val missing = ShopeeOrderRowMapper.validateHeaders(workbook.headers)
-                if (missing.isNotEmpty()) {
-                    "Format belum dikenali sebagai ekspor Shopee. Kolom belum ditemukan: ${missing.joinToString()}"
-                } else {
-                    var valid = 0
+                withContext(Dispatchers.IO) {
+                    val workbook = XlsxWorkbookReader.read(contentResolver, uri)
+                    val format = MarketplaceOrderParser.detect(workbook.headers)
+                        ?: error("Format Excel tidak dikenali. Gunakan ekspor Shopee atau TikTok Shop/Tokopedia.")
+                    val missing = MarketplaceOrderParser.validateHeaders(workbook.headers)
+                    if (missing.isNotEmpty()) error("Kolom wajib belum ditemukan: ${missing.joinToString()}")
+                    val valid = mutableListOf<com.faris1del.scannerresi.importing.ImportedMarketplaceLine>()
                     var skipped = 0
                     val errors = mutableListOf<String>()
                     workbook.rows.forEachIndexed { index, row ->
-                        when (val mapped = ShopeeOrderRowMapper.map(row)) {
-                            is RowMappingResult.Success -> valid++
+                        when (val mapped = MarketplaceOrderParser.map(format, row)) {
+                            is RowMappingResult.Success -> valid += mapped.line
                             is RowMappingResult.Skipped -> skipped++
-                            is RowMappingResult.Invalid -> if (errors.size < 8) {
-                                errors += "Baris ${index + 2}: ${mapped.reason}"
+                            is RowMappingResult.Invalid -> if (errors.size < 8) errors += "Baris ${index + 2}: ${mapped.reason}"
+                        }
+                    }
+                    var inserted = 0
+                    var updated = 0
+                    var alreadyShipped = 0
+                    val now = System.currentTimeMillis()
+                    database.withTransaction {
+                        val dao = database.pendingOrderDao()
+                        valid.groupBy { it.marketplace to it.orderId }.forEach { (identity, lines) ->
+                            val (marketplace, orderId) = identity
+                            val key = "$marketplace:$orderId"
+                            val tracking = lines.firstNotNullOfOrNull { it.trackingNumber }
+                            val fingerprint = lines.joinToString("|") { "${it.marketplaceSku}:${it.productName}:${it.quantity}:${it.listingPrice}" }.hashCode().toString()
+                            val existing = dao.findByMarketplaceOrder(marketplace, orderId)
+                            if (existing != null && existing.status != "PENDING") {
+                                alreadyShipped++
+                            } else {
+                                if (existing == null) {
+                                    val created = dao.insertOrder(PendingOrderEntity(
+                                        orderKey = key,
+                                        marketplace = marketplace,
+                                        orderId = orderId,
+                                        trackingNumber = tracking,
+                                        status = "PENDING",
+                                        importedAt = now,
+                                        sourceFingerprint = fingerprint
+                                    ))
+                                    if (created < 0L) {
+                                        alreadyShipped++
+                                        return@forEach
+                                    }
+                                    inserted++
+                                } else {
+                                    dao.updatePendingOrder(key, tracking, "PENDING", now, fingerprint)
+                                    dao.deleteLinesForOrder(key)
+                                    updated++
+                                }
+                                dao.insertLines(lines.mapIndexed { lineIndex, line ->
+                                    PendingOrderLineEntity(
+                                        lineKey = "$key:$lineIndex",
+                                        orderKey = key,
+                                        marketplaceSku = line.marketplaceSku,
+                                        externalProductName = line.productName,
+                                        primeSkuCode = null,
+                                        quantity = line.quantity,
+                                        listingPrice = line.listingPrice
+                                    )
+                                })
                             }
                         }
                     }
                     buildString {
-                        append("PEMERIKSAAN SELESAI\n")
-                        append("Baris data: ${workbook.rows.size}\n")
-                        append("Baris valid: $valid\n")
-                        append("Dilewati: $skipped\n")
-                        append("Perlu diperiksa: ${workbook.rows.size - valid - skipped}\n\n")
-                        append("Data belum disimpan ke database pada tahap ini.")
+                        append("IMPORT SELESAI\n\n")
+                        append("Format: ${if (format == MarketplaceOrderParser.Format.SHOPEE) "Shopee" else "TikTok Shop / Tokopedia"}\n")
+                        append("Baris produk valid: ${valid.size}\n")
+                        append("Pesanan baru disimpan: $inserted\n")
+                        append("Pesanan pending diperbarui: $updated\n")
+                        append("Pesanan sudah selesai dilewati: $alreadyShipped\n")
+                        append("Baris dilewati: $skipped\n")
+                        append("Kesalahan baris: ${errors.size}\n")
+                        append("\nPesanan yang tidak muncul dalam file tidak dihapus. Data yang sudah SHIPPED tidak ditimpa.")
                         if (errors.isNotEmpty()) append("\n\nContoh masalah:\n" + errors.joinToString("\n"))
                     }
                 }
-            }.getOrElse { "Gagal membaca Excel: ${it.message ?: "format file tidak didukung"}" }
-            runOnUiThread { resultView.text = report }
+            }.getOrElse { "Gagal mengimpor Excel: ${it.message ?: "format file tidak didukung"}" }
+            resultView.text = report
+            Toast.makeText(this@MarketplaceImportActivity, if (report.startsWith("IMPORT SELESAI")) "Import selesai" else "Import gagal", Toast.LENGTH_LONG).show()
         }
-    }
-
-    override fun onDestroy() {
-        worker.shutdown()
-        super.onDestroy()
     }
 }
