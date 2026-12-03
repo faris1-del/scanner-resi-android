@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var ttsReady = false
     private val numbers = linkedSetOf<String>()
+    private var batchDate = ""
     @Volatile private var lastDetected = ""
     @Volatile private var accepted = false
     private var mode = 2
@@ -66,7 +67,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         tts = TextToSpeech(this, this)
         val prefs = getSharedPreferences("prime_scanner", MODE_PRIVATE)
-        numbers.addAll(prefs.getString("numbers", "").orEmpty().lines().filter { it.isNotBlank() })
+        val today = todayKey()
+        batchDate = prefs.getString("batch_date", today) ?: today
+        if (batchDate != today) {
+            numbers.clear()
+            batchDate = today
+            prefs.edit().putString("numbers", "").putString("batch_date", today).apply()
+        } else {
+            numbers.addAll(prefs.getString("numbers", "").orEmpty().lines().filter { it.isNotBlank() })
+        }
         mode = prefs.getInt("mode", 2)
         buildUi()
         refresh()
@@ -77,6 +86,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) tts.language = Locale("id", "ID")
     }
+    private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun panel(color: Int, radius: Float = 18f, stroke: Int = 0): android.graphics.drawable.GradientDrawable {
@@ -272,8 +282,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             background = panel(0xFFFFD98A.toInt(), 15f)
             visibility = View.GONE
             setOnClickListener {
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                createExcel.launch("PRIME_Scanner_Resi_" + stamp + ".xlsx")
+                createExcel.launch("PRIME_Scanner_Resi_" + batchDate.replace("-", "") + ".xlsx")
             }
         }
         root.addView(exportButton, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(4) })
@@ -370,13 +379,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
     private fun saveNumbers() {
-        getSharedPreferences("prime_scanner", MODE_PRIVATE).edit().putString("numbers", numbers.joinToString("\n")).apply()
+        getSharedPreferences("prime_scanner", MODE_PRIVATE).edit()
+            .putString("numbers", numbers.joinToString("\n"))
+            .putString("batch_date", batchDate)
+            .apply()
     }
     private fun refreshCount() { countView.text = "JUMLAH RESI UNIK: " + numbers.size }
     private fun refresh() {
         refreshCount()
-        outputView.text = if (numbers.isEmpty()) "Belum ada resi. Pilih QR CODE atau BARCODE, lalu arahkan kamera ke label."
-        else numbers.toList().asReversed().joinToString("\n")
+        outputView.text = if (numbers.isEmpty()) {
+            "REKAP HARI INI • $batchDate\nBelum ada resi yang discan. Pesanan yang belum dikirim tetap diproses pada hari berikutnya dari data marketplace."
+        } else {
+            "REKAP PENGIRIMAN HARI INI • $batchDate\n" + numbers.toList().asReversed().joinToString("\n")
+        }
     }
     private fun finishScan() {
         if (numbers.isEmpty()) {
@@ -395,7 +410,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 exportButton.visibility = View.VISIBLE
                 resetButton.visibility = View.VISIBLE
                 analysis?.clearAnalyzer()
-                outputView.text = "SESI SCAN SELESAI ✓\nTotal " + numbers.size + " resi unik.\nTekan SIMPAN HASIL KE EXCEL."
+                outputView.text = "PENGIRIMAN HARI INI SELESAI ✓\nTanggal: " + batchDate + "\nTotal " + numbers.size + " resi unik.\nExcel hanya berisi resi yang discan hari ini."
             }.show()
     }
     private fun confirmReset() {
@@ -446,11 +461,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
             val sheet = buildString {
                 append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
-                append("""<row r="1"><c r="A1" t="inlineStr"><is><t>No.</t></is></c><c r="B1" t="inlineStr"><is><t>Nomor Resi</t></is></c></row>""")
+                append("""<row r="1"><c r="A1" t="inlineStr"><is><t>Tanggal Kirim</t></is></c><c r="B1" t="inlineStr"><is><t>No.</t></is></c><c r="C1" t="inlineStr"><is><t>Nomor Resi</t></is></c></row>""")
                 data.forEachIndexed { index, number ->
                     val row = index + 2
-                    append("<row r=\"" + row + "\"><c r=\"A" + row + "\" t=\"n\"><v>" + (index + 1) +
-                        "</v></c><c r=\"B" + row + "\" t=\"inlineStr\"><is><t>" + esc(number) +
+                    append("<row r=\"" + row + "\"><c r=\"A" + row + "\" t=\"inlineStr\"><is><t>" + batchDate +
+                        "</t></is></c><c r=\"B" + row + "\" t=\"n\"><v>" + (index + 1) +
+                        "</v></c><c r=\"C" + row + "\" t=\"inlineStr\"><is><t>" + esc(number) +
                         "</t></is></c></row>")
                 }
                 append("</sheetData></worksheet>")
