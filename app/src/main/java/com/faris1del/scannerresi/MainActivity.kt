@@ -23,10 +23,13 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.mlkit.vision.barcode.*
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import com.faris1del.scannerresi.data.PrimeDatabase
+import com.faris1del.scannerresi.data.ShipmentEntity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -43,6 +46,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var analysis: ImageAnalysis? = null
     private var scanner: BarcodeScanner? = null
     private val executor = Executors.newSingleThreadExecutor()
+    private val databaseExecutor = Executors.newSingleThreadExecutor()
+    private val pendingWrites = ConcurrentHashMap.newKeySet<String>()
+    private lateinit var database: PrimeDatabase
     private val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
     private lateinit var tts: TextToSpeech
     private var ttsReady = false
@@ -69,25 +75,52 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         tts = TextToSpeech(this, this)
+        database = PrimeDatabase.getInstance(applicationContext)
         val prefs = getSharedPreferences("prime_scanner", MODE_PRIVATE)
         val today = todayKey()
-        batchDate = prefs.getString("batch_date", today) ?: today
-        shippedHistory.addAll(prefs.getString("shipped_history", "").orEmpty().lines().filter { it.isNotBlank() })
-        if (batchDate != today) {
-            numbers.clear()
-            batchDate = today
-            prefs.edit().putString("numbers", "").putString("batch_date", today).apply()
-        } else {
-            numbers.addAll(prefs.getString("numbers", "").orEmpty().lines().filter { it.isNotBlank() })
-        }
-        // Migrate existing current-day scans into permanent history.
-        shippedHistory.addAll(numbers)
+        val legacyBatchDate = prefs.getString("batch_date", today) ?: today
+        batchDate = today
         mode = prefs.getInt("mode", 2)
-        saveNumbers()
         buildUi()
-        refresh()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
-        else cameraPermission.launch(Manifest.permission.CAMERA)
+        outputView.text = "Menyiapkan database PRIME BUSINESS..."
+
+        // Import the previous SharedPreferences history once, then use Room as the source of truth.
+        databaseExecutor.execute {
+            try {
+                val dao = database.shipmentDao()
+                val legacyHistory = prefs.getString("shipped_history", "").orEmpty()
+                    .lines().map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
+                val legacyToday = if (legacyBatchDate == today) {
+                    prefs.getString("numbers", "").orEmpty().lines()
+                        .map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
+                } else emptySet()
+
+                legacyToday.forEach { tracking ->
+                    dao.insertIfNew(ShipmentEntity(tracking, legacyBatchDate, System.currentTimeMillis(), "legacy"))
+                }
+                (legacyHistory - legacyToday).forEach { tracking ->
+                    dao.insertIfNew(ShipmentEntity(tracking, "legacy", System.currentTimeMillis(), "legacy"))
+                }
+
+                val allTracking = dao.getAllTrackingNumbers()
+                val todaysTracking = dao.getTrackingNumbersForDate(today)
+                runOnUiThread {
+                    shippedHistory.clear()
+                    shippedHistory.addAll(allTracking)
+                    numbers.clear()
+                    numbers.addAll(todaysTracking)
+                    saveNumbers()
+                    refresh()
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+                    else cameraPermission.launch(Manifest.permission.CAMERA)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    outputView.text = "Database gagal dibuka. Pemindaian dihentikan agar riwayat resi tidak berisiko hilang.\n" + error.message
+                    Toast.makeText(this, "Gagal membuka database PRIME BUSINESS.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
@@ -372,25 +405,61 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         lastDetected = value
         runOnUiThread {
             if (accepted) return@runOnUiThread
-            if (shippedHistory.add(value)) {
-                numbers.add(value)
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
-                outputView.text = "SCAN BERHASIL ✓\n" + value + "\n\n" + numbers.toList().asReversed().joinToString("\n")
-                saveNumbers()
-                refreshCount()
-            } else {
-                tone.startTone(ToneGenerator.TONE_SUP_ERROR, 550)
-                if (ttsReady) tts.speak("Resi double", TextToSpeech.QUEUE_FLUSH, null, "duplicate")
-                outputView.text = "RESI DOUBLE! ✕\n" + value + "\nSudah pernah dikirim sebelumnya dan tidak ditambahkan.\n\n" +
-                    numbers.toList().asReversed().joinToString("\n")
+            if (shippedHistory.contains(value)) {
+                showDuplicate(value)
+                return@runOnUiThread
+            }
+            if (!pendingWrites.add(value)) return@runOnUiThread
+
+            // Persist first. The UI only reports success after Room confirms the insert.
+            databaseExecutor.execute {
+                val inserted = try {
+                    database.shipmentDao().insertIfNew(
+                        ShipmentEntity(
+                            trackingNumber = value,
+                            shippedDate = batchDate,
+                            scannedAt = System.currentTimeMillis(),
+                            scanMode = if (mode == 1) "QR" else "BARCODE"
+                        )
+                    )
+                } catch (_: Exception) {
+                    -1L
+                }
+                runOnUiThread {
+                    pendingWrites.remove(value)
+                    if (inserted >= 0L) {
+                        shippedHistory.add(value)
+                        numbers.add(value)
+                        tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
+                        outputView.text = "SCAN BERHASIL ✓\n" + value + "\n\n" + numbers.toList().asReversed().joinToString("\n")
+                        saveNumbers()
+                        refreshCount()
+                    } else {
+                        // Either a concurrent duplicate or a database write error; never claim success.
+                        val exists = shippedHistory.contains(value)
+                        if (exists) showDuplicate(value)
+                        else {
+                            lastDetected = ""
+                            outputView.text = "GAGAL MENYIMPAN RESI\n$value\nSilakan coba lagi. Data belum dihitung."
+                            Toast.makeText(this, "Resi belum tersimpan ke database.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
             }
         }
     }
+
+    private fun showDuplicate(value: String) {
+        tone.startTone(ToneGenerator.TONE_SUP_ERROR, 550)
+        if (ttsReady) tts.speak("Resi double", TextToSpeech.QUEUE_FLUSH, null, "duplicate")
+        outputView.text = "RESI DOUBLE! ✕\n" + value + "\nSudah pernah dikirim sebelumnya dan tidak ditambahkan.\n\n" +
+            numbers.toList().asReversed().joinToString("\n")
+    }
     private fun saveNumbers() {
+        // Scan history now lives in Room; preferences retain only lightweight UI settings.
         getSharedPreferences("prime_scanner", MODE_PRIVATE).edit()
-            .putString("numbers", numbers.joinToString("\n"))
-            .putString("shipped_history", shippedHistory.joinToString("\n"))
             .putString("batch_date", batchDate)
+            .putInt("mode", mode)
             .apply()
     }
     private fun refreshCount() { countView.text = "JUMLAH RESI UNIK: " + numbers.size }
@@ -429,7 +498,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .setPositiveButton("RESET") { _, _ -> newBatch() }.show()
     }
     private fun newBatch() {
-        numbers.clear()
+        // Keep today's permanent shipment list; resetting the camera session must not erase shipped data.
         saveNumbers()
         accepted = false
         lastDetected = ""
@@ -491,5 +560,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts.shutdown()
         tone.release()
         executor.shutdown()
+        databaseExecutor.shutdown()
     }
 }
