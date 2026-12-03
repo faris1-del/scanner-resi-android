@@ -135,7 +135,7 @@ object XlsxWorkbookReader {
         var result = 0
         for (letter in letters) {
             if (letter !in 'A'..'Z') return -1
-            result = result * 26 + letter - 'A' + 1
+            result = result * 26 + (letter.code - 'A'.code + 1)
         }
         return result - 1
     }
