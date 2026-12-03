@@ -41,8 +41,9 @@ data class FinancialShipmentResult(
 )
 
 /**
- * Pure calculation engine. All percentages apply to listing gross, while the flat
- * service fee is charged once per shipment and allocated by each line's gross share.
+ * Percentages apply to listing gross. Flat service fee is charged once per resi
+ * and allocated by each product line's gross share. Largest-remainder rounding
+ * keeps all allocated amounts exactly equal to their shipment-level totals.
  */
 object FinancialCalculator {
     fun calculate(
@@ -99,9 +100,12 @@ object FinancialCalculator {
                     hppSnapshot = input.hpp,
                     packingCostSnapshot = input.packingCostPerUnit,
                     pphPercentSnapshot = settings.pphPercent,
+                    pphAmountSnapshot = pph,
                     serviceFeeAllocationSnapshot = service,
                     affiliatePercentSnapshot = settings.affiliatePercent,
-                    otherFeePercentSnapshot = settings.otherFeePercent
+                    affiliateAmountSnapshot = affiliate,
+                    otherFeePercentSnapshot = settings.otherFeePercent,
+                    otherFeeAmountSnapshot = other
                 ),
                 grossRevenue = gross,
                 marketplaceDeductions = deductions,
@@ -150,7 +154,8 @@ object FinancialCalculator {
         )
         var cursor = 0
         while (remainder > 0L) {
-            allocated[order[cursor % order.size]] = Math.addExact(allocated[order[cursor % order.size]], 1L)
+            val target = order[cursor % order.size]
+            allocated[target] = Math.addExact(allocated[target], 1L)
             remainder--
             cursor++
         }
