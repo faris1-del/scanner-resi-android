@@ -2,6 +2,7 @@ package com.faris1del.scannerresi
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -203,6 +204,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF718096.toInt())
         })
         root.addView(intro, LinearLayout.LayoutParams(-1, dp(49)).apply { bottomMargin = dp(8) })
+
+        val skuButton = Button(this).apply {
+            text = "MANAJEMEN SKU  •  PRODUK & HARGA"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFE8EEF7.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, SkuManagementActivity::class.java)) }
+        }
+        root.addView(skuButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
 
         val summary = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
