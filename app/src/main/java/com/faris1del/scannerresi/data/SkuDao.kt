@@ -12,6 +12,9 @@ interface SkuDao {
     @Query("SELECT * FROM skus WHERE active = 1 ORDER BY productName COLLATE NOCASE ASC")
     fun getActive(): List<SkuEntity>
 
+    @Query("SELECT * FROM skus WHERE skuCode = :skuCode LIMIT 1")
+    fun findByCode(skuCode: String): SkuEntity?
+
     @Upsert
     fun save(sku: SkuEntity)
 
