@@ -1,7 +1,6 @@
 package com.faris1del.scannerresi.finance
 
 import com.faris1del.scannerresi.data.PrimeDatabase
-import com.faris1del.scannerresi.data.MarketplaceSettingsEntity
 import java.util.concurrent.Callable
 
 sealed class ShipmentFinanceStatus(val message: String) {
@@ -63,6 +62,7 @@ class ShipmentFinancialProcessor(private val database: PrimeDatabase) {
             if (inserted.size != result.lines.size || inserted.any { it < 0L }) {
                 throw IllegalStateException("Snapshot transaksi tidak tersimpan lengkap.")
             }
+            database.pendingOrderDao().markShipped(order.orderKey)
             ShipmentFinanceStatus.Recorded
         })
 }
