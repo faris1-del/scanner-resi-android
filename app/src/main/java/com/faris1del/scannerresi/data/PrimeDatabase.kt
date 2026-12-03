@@ -17,19 +17,28 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ShipmentLineEntity::class,
         ImportBatchEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class PrimeDatabase : RoomDatabase() {
     abstract fun shipmentDao(): ShipmentDao
     abstract fun skuDao(): SkuDao
     abstract fun marketplaceSettingsDao(): MarketplaceSettingsDao
+    abstract fun shipmentLineDao(): ShipmentLineDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE skus ADD COLUMN shopeeListingPrice INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE skus ADD COLUMN tiktokListingPrice INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE shipment_lines ADD COLUMN pphAmountSnapshot INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE shipment_lines ADD COLUMN affiliateAmountSnapshot INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE shipment_lines ADD COLUMN otherFeeAmountSnapshot INTEGER NOT NULL DEFAULT 0")
             }
         }
 
@@ -41,7 +50,7 @@ abstract class PrimeDatabase : RoomDatabase() {
                     context.applicationContext,
                     PrimeDatabase::class.java,
                     "prime_business.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }

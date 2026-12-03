@@ -61,7 +61,7 @@ data class PendingOrderLineEntity(
     val listingPrice: Long
 )
 
-/** Financial inputs are snapshots, so later SKU/settings edits cannot rewrite history. */
+/** Financial inputs and deductions are immutable snapshots for historical reporting. */
 @Entity(tableName = "shipment_lines", indices = [Index(value = ["trackingNumber"])])
 data class ShipmentLineEntity(
     @PrimaryKey val lineKey: String,
@@ -73,9 +73,12 @@ data class ShipmentLineEntity(
     val hppSnapshot: Long,
     val packingCostSnapshot: Long,
     val pphPercentSnapshot: Double,
+    @ColumnInfo(defaultValue = "0") val pphAmountSnapshot: Long = 0L,
     val serviceFeeAllocationSnapshot: Long,
     val affiliatePercentSnapshot: Double,
-    val otherFeePercentSnapshot: Double
+    @ColumnInfo(defaultValue = "0") val affiliateAmountSnapshot: Long = 0L,
+    val otherFeePercentSnapshot: Double,
+    @ColumnInfo(defaultValue = "0") val otherFeeAmountSnapshot: Long = 0L
 )
 
 @Entity(tableName = "import_batches", indices = [Index(value = ["marketplace", "fingerprint"], unique = true)])
