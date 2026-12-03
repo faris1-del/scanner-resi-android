@@ -47,6 +47,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var ttsReady = false
     private val numbers = linkedSetOf<String>()
+    // Permanent set of tracking numbers that have already been shipped.
+    // This is deliberately not cleared by daily rollover or the session reset button.
+    private val shippedHistory = linkedSetOf<String>()
     private var batchDate = ""
     @Volatile private var lastDetected = ""
     @Volatile private var accepted = false
@@ -69,6 +72,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val prefs = getSharedPreferences("prime_scanner", MODE_PRIVATE)
         val today = todayKey()
         batchDate = prefs.getString("batch_date", today) ?: today
+        shippedHistory.addAll(prefs.getString("shipped_history", "").orEmpty().lines().filter { it.isNotBlank() })
         if (batchDate != today) {
             numbers.clear()
             batchDate = today
@@ -76,7 +80,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } else {
             numbers.addAll(prefs.getString("numbers", "").orEmpty().lines().filter { it.isNotBlank() })
         }
+        // Migrate existing current-day scans into permanent history.
+        shippedHistory.addAll(numbers)
         mode = prefs.getInt("mode", 2)
+        saveNumbers()
         buildUi()
         refresh()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
@@ -365,7 +372,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         lastDetected = value
         runOnUiThread {
             if (accepted) return@runOnUiThread
-            if (numbers.add(value)) {
+            if (shippedHistory.add(value)) {
+                numbers.add(value)
                 tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
                 outputView.text = "SCAN BERHASIL ✓\n" + value + "\n\n" + numbers.toList().asReversed().joinToString("\n")
                 saveNumbers()
@@ -373,7 +381,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 tone.startTone(ToneGenerator.TONE_SUP_ERROR, 550)
                 if (ttsReady) tts.speak("Resi double", TextToSpeech.QUEUE_FLUSH, null, "duplicate")
-                outputView.text = "RESI DOUBLE! ✕\n" + value + "\nTidak ditambahkan lagi.\n\n" +
+                outputView.text = "RESI DOUBLE! ✕\n" + value + "\nSudah pernah dikirim sebelumnya dan tidak ditambahkan.\n\n" +
                     numbers.toList().asReversed().joinToString("\n")
             }
         }
@@ -381,6 +389,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun saveNumbers() {
         getSharedPreferences("prime_scanner", MODE_PRIVATE).edit()
             .putString("numbers", numbers.joinToString("\n"))
+            .putString("shipped_history", shippedHistory.joinToString("\n"))
             .putString("batch_date", batchDate)
             .apply()
     }
@@ -415,7 +424,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
     private fun confirmReset() {
         AlertDialog.Builder(this).setTitle("Reset daftar resi?")
-            .setMessage("Semua nomor pada sesi ini akan dihapus. Ekspor dulu jika masih diperlukan.")
+            .setMessage("Daftar sesi hari ini akan dikosongkan, tetapi riwayat resi yang sudah pernah dikirim tetap disimpan agar tidak bisa discan ulang.")
             .setNegativeButton("BATAL", null)
             .setPositiveButton("RESET") { _, _ -> newBatch() }.show()
     }
@@ -431,7 +440,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         resetButton.visibility = View.GONE
         refresh()
         startCamera()
-        Toast.makeText(this, "Daftar direset. Siap scan baru.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Daftar hari ini direset. Riwayat pengiriman tetap aman.", Toast.LENGTH_SHORT).show()
     }
     private fun saveExcel(uri: Uri) {
         try {
