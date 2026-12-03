@@ -1,6 +1,7 @@
 package com.faris1del.scannerresi
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
@@ -44,6 +45,10 @@ class MarketplaceImportActivity : AppCompatActivity() {
             text = "Impor pesanan Shopee atau TikTok Shop/Tokopedia. Baris produk dalam satu pesanan akan digabung berdasarkan ID pesanan."
             textSize = 14f
             setPadding(0, 16, 0, 20)
+        })
+        content.addView(Button(this).apply {
+            text = "PEMETAAN SKU PRIME"
+            setOnClickListener { startActivity(Intent(this@MarketplaceImportActivity, MarketplaceSkuMappingActivity::class.java)) }
         })
         content.addView(Button(this).apply {
             text = "PILIH FILE EXCEL (.XLSX)"
@@ -120,12 +125,17 @@ class MarketplaceImportActivity : AppCompatActivity() {
                                     updated++
                                 }
                                 dao.insertLines(lines.mapIndexed { lineIndex, line ->
+                                    val externalKey = line.marketplaceSku?.takeIf { it.isNotBlank() } ?: line.productName
+                                    val savedMapping = database.marketplaceSkuMappingDao().find(marketplace, externalKey)
+                                    val exactCodeMatch = line.marketplaceSku?.let { database.skuDao().findByCode(it) }
+                                    val exactNameMatch = database.skuDao().findByName(line.productName)
+                                    val primeCode = savedMapping?.primeSkuCode ?: exactCodeMatch?.skuCode ?: exactNameMatch?.skuCode
                                     PendingOrderLineEntity(
                                         lineKey = "$key:$lineIndex",
                                         orderKey = key,
                                         marketplaceSku = line.marketplaceSku,
                                         externalProductName = line.productName,
-                                        primeSkuCode = null,
+                                        primeSkuCode = primeCode,
                                         quantity = line.quantity,
                                         listingPrice = line.listingPrice
                                     )

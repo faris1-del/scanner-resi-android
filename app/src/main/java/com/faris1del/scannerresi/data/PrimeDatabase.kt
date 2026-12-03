@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingOrderEntity::class,
         PendingOrderLineEntity::class,
         ShipmentLineEntity::class,
-        ImportBatchEntity::class
+        ImportBatchEntity::class,
+        MarketplaceSkuMappingEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class PrimeDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class PrimeDatabase : RoomDatabase() {
     abstract fun marketplaceSettingsDao(): MarketplaceSettingsDao
     abstract fun shipmentLineDao(): ShipmentLineDao
     abstract fun pendingOrderDao(): PendingOrderDao
+    abstract fun marketplaceSkuMappingDao(): MarketplaceSkuMappingDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -43,6 +45,20 @@ abstract class PrimeDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS marketplace_sku_mappings (
+                        marketplace TEXT NOT NULL,
+                        externalKey TEXT NOT NULL,
+                        primeSkuCode TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(marketplace, externalKey)
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile private var INSTANCE: PrimeDatabase? = null
 
         fun getInstance(context: Context): PrimeDatabase =
@@ -51,7 +67,7 @@ abstract class PrimeDatabase : RoomDatabase() {
                     context.applicationContext,
                     PrimeDatabase::class.java,
                     "prime_business.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
