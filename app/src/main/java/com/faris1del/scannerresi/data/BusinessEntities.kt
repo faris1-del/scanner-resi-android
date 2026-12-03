@@ -1,5 +1,6 @@
 package com.faris1del.scannerresi.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -23,6 +24,8 @@ data class SkuEntity(
     val packingCost: Long,
     val targetNetProfit: Long,
     val targetNetMarginPercent: Double,
+    @ColumnInfo(defaultValue = "0") val shopeeListingPrice: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val tiktokListingPrice: Long = 0L,
     val active: Boolean = true
 )
 
