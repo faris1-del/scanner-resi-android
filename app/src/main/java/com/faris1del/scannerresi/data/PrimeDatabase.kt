@@ -25,6 +25,7 @@ abstract class PrimeDatabase : RoomDatabase() {
     abstract fun skuDao(): SkuDao
     abstract fun marketplaceSettingsDao(): MarketplaceSettingsDao
     abstract fun shipmentLineDao(): ShipmentLineDao
+    abstract fun pendingOrderDao(): PendingOrderDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
