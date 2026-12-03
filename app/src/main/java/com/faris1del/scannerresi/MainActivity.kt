@@ -166,7 +166,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         header.addView(logo, LinearLayout.LayoutParams(dp(58), dp(54)))
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "PRIME SCANNER"
+            text = "PRIME BUSINESS"
             textSize = 19f
             letterSpacing = .035f
             setTextColor(0xFF102B58.toInt())
@@ -181,7 +181,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(TextView(this).apply {
-            text = "● ONLINE"
+            text = "● DATA LOKAL"
             textSize = 9f
             letterSpacing = .06f
             setTextColor(0xFF16877D.toInt())
@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         val intro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         intro.addView(TextView(this).apply {
-            text = "Pusat Pemindaian"
+            text = "Pemindaian Resi"
             textSize = 21f
             setTextColor(0xFF14264D.toInt())
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
