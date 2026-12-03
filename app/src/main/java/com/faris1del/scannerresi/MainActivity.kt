@@ -79,86 +79,225 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun panel(color: Int, radius: Float = 18f, stroke: Int = 0): android.graphics.drawable.GradientDrawable {
+        return android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius.toInt()).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+    }
+
     private fun buildUi() {
+        window.statusBarColor = 0xFFF5F7FB.toInt()
+        window.navigationBarColor = 0xFFF5F7FB.toInt()
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            setBackgroundColor(0xFFF8FAFC.toInt())
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setBackgroundColor(0xFFF5F7FB.toInt())
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(dp(16), bars.top + dp(10), dp(16), bars.bottom + dp(10))
+            view.setPadding(dp(18), bars.top + dp(8), dp(18), bars.bottom + dp(8))
             insets
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val logo = ImageView(this).apply { setImageResource(R.drawable.prime_logo); scaleType = ImageView.ScaleType.FIT_CENTER }
-        header.addView(logo, LinearLayout.LayoutParams(dp(66), dp(50)))
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(7))
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.prime_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(58), dp(54)))
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "PRIME SCANNER"; textSize = 20f; setTextColor(0xFF14264D.toInt())
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            text = "PRIME SCANNER"
+            textSize = 19f
+            letterSpacing = .035f
+            setTextColor(0xFF102B58.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         })
         brand.addView(TextView(this).apply {
-            text = "BEVERAGE DISTRIBUTION"; textSize = 9f; letterSpacing = .15f; setTextColor(0xFF987331.toInt())
+            text = "BY PRIME BEVERAGE"
+            textSize = 9f
+            letterSpacing = .18f
+            setTextColor(0xFFB58A3A.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
-        header.addView(brand)
-        root.addView(header)
-        root.addView(TextView(this).apply {
-            text = "Pilih jenis kode sebelum memindai"; textSize = 13f
-            setTextColor(0xFF64748B.toInt()); setPadding(0, dp(5), 0, dp(5))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "● ONLINE"
+            textSize = 9f
+            letterSpacing = .06f
+            setTextColor(0xFF16877D.toInt())
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = panel(0xFFE5F5F1.toInt(), 20f)
         })
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        qrButton = Button(this).apply { text = "QR CODE"; isAllCaps = false; setOnClickListener { setMode(1) } }
-        barcodeButton = Button(this).apply { text = "BARCODE"; isAllCaps = false; setOnClickListener { setMode(2) } }
-        modes.addView(qrButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
-        modes.addView(barcodeButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
-        root.addView(modes)
-        updateModes()
-        cameraView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
-        root.addView(cameraView, LinearLayout.LayoutParams(-1, 0, 1.2f).apply { topMargin = dp(8); bottomMargin = dp(8) })
-        countView = TextView(this).apply {
-            textSize = 18f; typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF14264D.toInt()); setPadding(0, dp(4), 0, dp(6))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(61)))
+
+        val intro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        intro.addView(TextView(this).apply {
+            text = "Pusat Pemindaian"
+            textSize = 21f
+            setTextColor(0xFF14264D.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        })
+        intro.addView(TextView(this).apply {
+            text = "Pilih jenis kode, lalu arahkan kamera ke label resi."
+            textSize = 11f
+            setTextColor(0xFF718096.toInt())
+        })
+        root.addView(intro, LinearLayout.LayoutParams(-1, dp(49)).apply { bottomMargin = dp(8) })
+
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF102B58.toInt(), 0xFF193D70.toInt())
+            ).apply { cornerRadius = dp(18).toFloat() }
         }
-        root.addView(countView)
-        val scroll = ScrollView(this)
+        summary.addView(TextView(this).apply {
+            text = "TOTAL RESI TERSIMPAN"
+            textSize = 9f
+            letterSpacing = .14f
+            setTextColor(0xFFD8E2F0.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        countView = TextView(this).apply {
+            textSize = 24f
+            setTextColor(0xFFFFD98A.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        }
+        summary.addView(countView)
+        root.addView(summary, LinearLayout.LayoutParams(-1, dp(67)).apply { bottomMargin = dp(9) })
+
+        val modeLabel = TextView(this).apply {
+            text = "MODE PEMINDAIAN"
+            textSize = 9f
+            letterSpacing = .12f
+            setTextColor(0xFF64748B.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        root.addView(modeLabel, LinearLayout.LayoutParams(-1, dp(18)))
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        qrButton = Button(this).apply {
+            text = "QR CODE"; isAllCaps = false; textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setOnClickListener { setMode(1) }
+        }
+        barcodeButton = Button(this).apply {
+            text = "BARCODE"; isAllCaps = false; textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setOnClickListener { setMode(2) }
+        }
+        modes.addView(qrButton, LinearLayout.LayoutParams(0, dp(43), 1f).apply { marginEnd = dp(5) })
+        modes.addView(barcodeButton, LinearLayout.LayoutParams(0, dp(43), 1f).apply { marginStart = dp(5) })
+        root.addView(modes, LinearLayout.LayoutParams(-1, dp(43)).apply { bottomMargin = dp(8) })
+        updateModes()
+
+        val cameraCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = panel(0xFFFFFFFF.toInt(), 18f, 0xFFE4EAF2.toInt())
+        }
+        val cameraTitle = TextView(this).apply {
+            text = "AREA KAMERA  •  ARAHKAN KE KODE RESI"
+            textSize = 9f
+            letterSpacing = .07f
+            setTextColor(0xFF53647A.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(4), 0, dp(4), dp(6))
+        }
+        cameraCard.addView(cameraTitle)
+        cameraView = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+        cameraCard.addView(cameraView, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(cameraCard, LinearLayout.LayoutParams(-1, 0, 1.18f).apply { bottomMargin = dp(8) })
+
+        val listHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listHeader.addView(TextView(this).apply {
+            text = "DAFTAR RESI"
+            textSize = 10f
+            letterSpacing = .12f
+            setTextColor(0xFF14264D.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, dp(22), 1f))
+        listHeader.addView(TextView(this).apply {
+            text = "TERSIMPAN OTOMATIS"
+            textSize = 8f
+            setTextColor(0xFF16877D.toInt())
+        })
+        root.addView(listHeader)
+        val scroll = ScrollView(this).apply {
+            background = panel(0xFFFFFFFF.toInt(), 14f, 0xFFE4EAF2.toInt())
+            clipToPadding = false
+        }
         outputView = TextView(this).apply {
-            textSize = 15f; setTextColor(0xFF172033.toInt())
-            setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(0xFFEFF3F8.toInt())
+            textSize = 12f
+            setTextColor(0xFF25364D.toInt())
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setLineSpacing(dp(3).toFloat(), 1f)
         }
         scroll.addView(outputView)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, .85f).apply { bottomMargin = dp(8) })
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, .72f).apply { topMargin = dp(3); bottomMargin = dp(8) })
+
         finishButton = Button(this).apply {
-            text = "SELESAI SCAN"; isAllCaps = false; setTextColor(-1)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF14264D.toInt())
+            text = "SELESAI SCAN"
+            isAllCaps = false
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFFFFFFF.toInt())
+            background = panel(0xFF102B58.toInt(), 15f)
             setOnClickListener { finishScan() }
         }
-        root.addView(finishButton, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(5) })
+        root.addView(finishButton, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(4) })
         exportButton = Button(this).apply {
-            text = "SIMPAN HASIL KE EXCEL"; isAllCaps = false; setTextColor(-1)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF987331.toInt())
+            text = "SIMPAN HASIL KE EXCEL"
+            isAllCaps = false
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFFFD98A.toInt(), 15f)
             visibility = View.GONE
             setOnClickListener {
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 createExcel.launch("PRIME_Scanner_Resi_" + stamp + ".xlsx")
             }
         }
-        root.addView(exportButton, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(5) })
+        root.addView(exportButton, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(4) })
         resetButton = Button(this).apply {
-            text = "RESET / MULAI SCAN BARU"; isAllCaps = false; visibility = View.GONE
+            text = "RESET / MULAI SCAN BARU"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(0xFF53647A.toInt())
+            background = panel(0xFFE8EDF4.toInt(), 14f)
+            visibility = View.GONE
             setOnClickListener { confirmReset() }
         }
-        root.addView(resetButton, LinearLayout.LayoutParams(-1, dp(46)))
+        root.addView(resetButton, LinearLayout.LayoutParams(-1, dp(42)))
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
     }
+
     private fun updateModes() {
-        val active = 0xFF14264D.toInt()
-        val idle = 0xFFE2E8F0.toInt()
-        qrButton.backgroundTintList = android.content.res.ColorStateList.valueOf(if (mode == 1) active else idle)
-        qrButton.setTextColor(if (mode == 1) -1 else 0xFF334155.toInt())
-        barcodeButton.backgroundTintList = android.content.res.ColorStateList.valueOf(if (mode == 2) active else idle)
-        barcodeButton.setTextColor(if (mode == 2) -1 else 0xFF334155.toInt())
+        val active = 0xFF102B58.toInt()
+        val idle = 0xFFFFFFFF.toInt()
+        qrButton.background = panel(if (mode == 1) active else idle, 13f, if (mode == 1) 0 else 0xFFD9E1EC.toInt())
+        qrButton.setTextColor(if (mode == 1) 0xFFFFFFFF.toInt() else 0xFF53647A.toInt())
+        barcodeButton.background = panel(if (mode == 2) active else idle, 13f, if (mode == 2) 0 else 0xFFD9E1EC.toInt())
+        barcodeButton.setTextColor(if (mode == 2) 0xFFFFFFFF.toInt() else 0xFF53647A.toInt())
     }
     private fun setMode(value: Int) {
         if (accepted || mode == value) return
