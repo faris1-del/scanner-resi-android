@@ -1,0 +1,46 @@
+package com.faris1del.scannerresi.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [
+        ShipmentEntity::class,
+        SkuEntity::class,
+        MarketplaceSettingsEntity::class,
+        PendingOrderEntity::class,
+        PendingOrderLineEntity::class,
+        ShipmentLineEntity::class,
+        ImportBatchEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
+abstract class PrimeDatabase : RoomDatabase() {
+    abstract fun shipmentDao(): ShipmentDao
+    abstract fun skuDao(): SkuDao
+
+    companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE skus ADD COLUMN shopeeListingPrice INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE skus ADD COLUMN tiktokListingPrice INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        @Volatile private var INSTANCE: PrimeDatabase? = null
+
+        fun getInstance(context: Context): PrimeDatabase =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    PrimeDatabase::class.java,
+                    "prime_business.db"
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            }
+    }
+}

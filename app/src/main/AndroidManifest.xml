@@ -4,9 +4,12 @@
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="PRIME SCANNER"
+        android:label="PRIME BUSINESS"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <activity
+            android:name=".SkuManagementActivity"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
