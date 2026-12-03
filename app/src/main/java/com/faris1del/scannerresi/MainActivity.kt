@@ -216,6 +216,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(skuButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
 
+        val marketplaceButton = Button(this).apply {
+            text = "POTONGAN MARKETPLACE  •  SHOPEE & TIKTOK"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFE8EEF7.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, MarketplaceSettingsActivity::class.java)) }
+        }
+        root.addView(marketplaceButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
         val summary = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
