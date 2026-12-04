@@ -3,6 +3,7 @@ package com.faris1del.scannerresi
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.faris1del.scannerresi.data.PrimeDatabase
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
 
@@ -153,16 +155,49 @@ class OrderDataActivity : AppCompatActivity() {
         })
         val date = SimpleDateFormat("dd MMM yyyy HH:mm", Locale("id", "ID")).format(Date(row.importedAt))
         card.addView(TextView(this).apply {
-            text = "Diimpor: $date"
+            text = "Diimpor: $date  •  Ketuk untuk detail"
             textSize = 10f
-            setTextColor(0xFF94A3B8.toInt())
+            setTextColor(0xFF64748B.toInt())
             setPadding(0, dp(4), 0, 0)
         })
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, dp(8))
             addView(card)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showOrderDetails(row) }
         }
         return wrapper
+    }
+
+    private fun showOrderDetails(row: OrderOverview) {
+        lifecycleScope.launch {
+            val lines = withContext(Dispatchers.IO) { dao.getLinesForOrder(row.orderKey) }
+            val rupiah = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
+            val date = SimpleDateFormat("dd MMM yyyy HH:mm", Locale("id", "ID")).format(Date(row.importedAt))
+            val details = buildString {
+                append("Marketplace: ${row.marketplace}\n")
+                append("Status: ${row.status}\n")
+                append("Nomor pesanan: ${row.orderId}\n")
+                append("Nomor resi: ${row.trackingNumber?.takeIf { it.isNotBlank() } ?: "Belum tersedia"}\n")
+                append("Waktu impor: $date\n")
+                append("Total: ${row.lineCount} baris • ${row.units} unit\n")
+                append("Belum dipetakan: ${row.unmappedLines} baris\n")
+                append("\nRINCIAN PRODUK\n")
+                if (lines.isEmpty()) append("Tidak ada rincian produk tersimpan.")
+                lines.forEachIndexed { index, line ->
+                    append("\n${index + 1}. ${line.externalProductName}\n")
+                    append("   SKU marketplace: ${line.marketplaceSku?.takeIf { it.isNotBlank() } ?: "-"}\n")
+                    append("   SKU PRIME: ${line.primeSkuCode?.takeIf { it.isNotBlank() } ?: "BELUM DIPETAKAN"}\n")
+                    append("   Jumlah: ${line.quantity} • Harga listing/unit: ${rupiah.format(line.listingPrice)}\n")
+                }
+            }
+            AlertDialog.Builder(this@OrderDataActivity)
+                .setTitle("DETAIL PESANAN")
+                .setMessage(details)
+                .setPositiveButton("TUTUP", null)
+                .show()
+        }
     }
 }
