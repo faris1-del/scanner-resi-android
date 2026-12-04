@@ -12,6 +12,15 @@ data class MarketplaceFinanceSummary(
     val netProfit: Long
 )
 
+data class SkuFinanceSummary(
+    val skuCode: String?,
+    val productName: String,
+    val productUnits: Long,
+    val shipmentCount: Int,
+    val grossRevenue: Long,
+    val netProfit: Long
+)
+
 data class FinanceTrendPoint(
     val periodKey: String,
     val grossRevenue: Long,
@@ -132,6 +141,25 @@ interface ShipmentLineDao {
     """)
     fun getMarketplaceSummary(periodPattern: String): List<MarketplaceFinanceSummary>
 
+
+    @Query("""
+        SELECT l.skuCode AS skuCode,
+          l.productName AS productName,
+          COALESCE(SUM(l.quantity), 0) AS productUnits,
+          COUNT(DISTINCT l.trackingNumber) AS shipmentCount,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity), 0) AS grossRevenue,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot - l.otherFeeAmountSnapshot
+            - l.hppSnapshot * l.quantity - l.packingCostSnapshot * l.quantity), 0) AS netProfit
+        FROM shipment_lines l
+        INNER JOIN shipments s ON s.trackingNumber = l.trackingNumber
+        WHERE s.shippedDate LIKE :periodPattern
+        GROUP BY l.skuCode, l.productName
+        ORDER BY netProfit DESC, grossRevenue DESC
+        LIMIT 50
+    """)
+    fun getSkuPerformance(periodPattern: String): List<SkuFinanceSummary>
 
     @Query("""
         SELECT substr(s.shippedDate, 1, 10) AS periodKey,
