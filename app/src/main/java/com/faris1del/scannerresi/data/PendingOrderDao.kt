@@ -35,7 +35,7 @@ interface PendingOrderDao {
         SELECT p.orderKey AS orderKey, p.marketplace AS marketplace, p.orderId AS orderId,
                p.trackingNumber AS trackingNumber, p.status AS status, p.importedAt AS importedAt,
                COUNT(l.lineKey) AS lineCount, COALESCE(SUM(l.quantity), 0) AS units,
-               SUM(CASE WHEN l.primeSkuCode IS NULL OR TRIM(l.primeSkuCode) = '' THEN 1 ELSE 0 END) AS unmappedLines
+               COALESCE(SUM(CASE WHEN l.primeSkuCode IS NULL OR TRIM(l.primeSkuCode) = '' THEN 1 ELSE 0 END), 0) AS unmappedLines
         FROM pending_orders p
         LEFT JOIN pending_order_lines l ON l.orderKey = p.orderKey
         WHERE (:status = 'ALL' OR p.status = :status)
