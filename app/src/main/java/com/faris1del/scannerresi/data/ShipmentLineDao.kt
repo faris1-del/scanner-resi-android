@@ -5,6 +5,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
+data class MarketplaceFinanceSummary(
+    val marketplace: String?,
+    val shipmentCount: Int,
+    val grossRevenue: Long,
+    val netProfit: Long
+)
+
 data class FinancePeriodSummary(
     val shipmentCount: Int,
     val financialShipmentCount: Int,
@@ -101,4 +108,20 @@ interface ShipmentLineDao {
         WHERE s.shippedDate LIKE :periodPattern
     """)
     fun getPreviousPeriodSummary(periodPattern: String): FinancePeriodSummary
+    @Query("""
+        SELECT s.marketplace AS marketplace,
+          COUNT(DISTINCT s.trackingNumber) AS shipmentCount,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity), 0) AS grossRevenue,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot - l.otherFeeAmountSnapshot
+            - l.hppSnapshot * l.quantity - l.packingCostSnapshot * l.quantity), 0) AS netProfit
+        FROM shipments s
+        LEFT JOIN shipment_lines l ON l.trackingNumber = s.trackingNumber
+        WHERE s.shippedDate LIKE :periodPattern
+        GROUP BY s.marketplace
+        ORDER BY grossRevenue DESC
+    """)
+    fun getMarketplaceSummary(periodPattern: String): List<MarketplaceFinanceSummary>
+
 }

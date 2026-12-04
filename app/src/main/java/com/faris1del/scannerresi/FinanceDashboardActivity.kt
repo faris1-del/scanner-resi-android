@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.faris1del.scannerresi.data.FinancePeriodSummary
+import com.faris1del.scannerresi.data.MarketplaceFinanceSummary
 import com.faris1del.scannerresi.data.PrimeDatabase
 import com.faris1del.scannerresi.data.ShipmentEntity
 import com.faris1del.scannerresi.data.ShipmentLineEntity
@@ -126,13 +127,13 @@ class FinanceDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val summaries = withContext(Dispatchers.IO) {
                 val dao = database.shipmentLineDao()
-                dao.getPeriodSummary(pattern) to dao.getPreviousPeriodSummary(previousPattern)
+                Triple(dao.getPeriodSummary(pattern), dao.getPreviousPeriodSummary(previousPattern), dao.getMarketplaceSummary(pattern))
             }
-            render(summaries.first, summaries.second, previousLabel)
+            render(summaries.first, summaries.second, previousLabel, summaries.third)
         }
     }
 
-    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String) {
+    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String, marketplaces: List<MarketplaceFinanceSummary>) {
         content.removeAllViews()
         addMetric("OMZET KOTOR", rupiah(s.grossRevenue), true)
         addMetric("OMZET BERSIH", rupiah(s.netRevenue), true)
@@ -146,7 +147,40 @@ class FinanceDashboardActivity : AppCompatActivity() {
         addMetric("POTONGAN LAIN", rupiah(s.otherFeeTotal))
         addMetric("RESI TERSCAN", s.shipmentCount.toString())
         addMetric("RESI SUDAH DIHITUNG", s.financialShipmentCount.toString())
+
         addMetric("PRODUK TERJUAL", s.productUnits.toString())
+        addSectionTitle("PERFORMA PER MARKETPLACE")
+        if (marketplaces.isEmpty()) {
+            addMetric("BELUM ADA DATA", "Transaksi pada periode ini belum tersedia.")
+        } else {
+            val maxGross = marketplaces.maxOf { it.grossRevenue }.coerceAtLeast(1L)
+            marketplaces.forEach { item ->
+                val name = item.marketplace?.takeIf { it.isNotBlank() } ?: "Marketplace tidak diketahui"
+                val percent = ((item.grossRevenue.toDouble() / maxGross.toDouble()) * 100).toInt().coerceIn(0, 100)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    setBackgroundColor(0xFFFFFFFF.toInt())
+                }
+                row.addView(TextView(this).apply {
+                    text = name + " • " + item.shipmentCount + " resi"
+                    textSize = 13f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(0xFF102B58.toInt())
+                })
+                row.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = percent
+                }, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(6) })
+                row.addView(TextView(this).apply {
+                    text = "Omzet " + rupiah(item.grossRevenue) + "  •  Laba " + rupiah(item.netProfit)
+                    textSize = 11f
+                    setTextColor(0xFF53647A.toInt())
+                    setPadding(0, dp(5), 0, 0)
+                })
+                content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            }
+        }
         if (s.shipmentCount > s.financialShipmentCount) {
             content.addView(TextView(this).apply {
                 text = "Ada ${s.shipmentCount - s.financialShipmentCount} resi belum memiliki transaksi keuangan. Periksa impor pesanan, pengaturan marketplace, dan pemetaan SKU."
@@ -261,6 +295,17 @@ class FinanceDashboardActivity : AppCompatActivity() {
             value = (value - 1) / 26
         }
         return result.toString()
+    }
+
+
+    private fun addSectionTitle(value: String) {
+        content.addView(TextView(this).apply {
+            text = value
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            setPadding(0, dp(12), 0, dp(8))
+        })
     }
 
     private fun growthText(current: Long, previous: Long): String {
