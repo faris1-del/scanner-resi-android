@@ -21,6 +21,7 @@ class OrderDataActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private lateinit var summary: TextView
     private lateinit var filter: Spinner
+    private lateinit var marketplaceFilter: Spinner
     private lateinit var search: EditText
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -48,6 +49,10 @@ class OrderDataActivity : AppCompatActivity() {
         filter.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             listOf("Semua pesanan", "PENDING • Belum dikirim", "SHIPPED • Sudah dikirim"))
         root.addView(filter, LinearLayout.LayoutParams(-1, dp(46)))
+        marketplaceFilter = Spinner(this)
+        marketplaceFilter.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("Semua marketplace", "Shopee", "TikTok Shop", "Tokopedia"))
+        root.addView(marketplaceFilter, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
         search = EditText(this).apply {
             hint = "Cari nomor pesanan atau resi"
             setSingleLine(true)
@@ -75,6 +80,10 @@ class OrderDataActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = loadOrders()
         }
+        marketplaceFilter.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = loadOrders()
+        }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = loadOrders()
@@ -91,11 +100,18 @@ class OrderDataActivity : AppCompatActivity() {
         if (!::list.isInitialized || !::filter.isInitialized) return
         val status = when (filter.selectedItemPosition) { 1 -> "PENDING"; 2 -> "SHIPPED"; else -> "ALL" }
         val query = search.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val marketplace = when (marketplaceFilter.selectedItemPosition) {
+            1 -> "SHOPEE"
+            2 -> "TIKTOK_SHOP"
+            3 -> "TOKOPEDIA"
+            else -> "ALL"
+        }
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) { dao.getOrderOverview(status) }
-            val shown = rows.filter {
-                query.isBlank() || it.orderId.lowercase(Locale.ROOT).contains(query) ||
-                    (it.trackingNumber ?: "").lowercase(Locale.ROOT).contains(query)
+            val shown = rows.filter { row ->
+                (marketplace == "ALL" || row.marketplace == marketplace) &&
+                    (query.isBlank() || row.orderId.lowercase(Locale.ROOT).contains(query) ||
+                        (row.trackingNumber ?: "").lowercase(Locale.ROOT).contains(query))
             }
             summary.text = "Menampilkan ${shown.size} dari ${rows.size} pesanan"
             list.removeAllViews()
