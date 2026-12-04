@@ -28,4 +28,25 @@ interface ShipmentDao {
 
     @Query("SELECT * FROM shipments ORDER BY scannedAt DESC")
     fun getAllShipments(): List<ShipmentEntity>
+
+    @Query("SELECT COUNT(*) FROM shipments WHERE shippedDate LIKE :periodPattern")
+    fun countForPeriod(periodPattern: String): Int
+
+    @Query("""
+        UPDATE pending_orders SET status = 'PENDING'
+        WHERE status = 'SHIPPED' AND trackingNumber IN (
+            SELECT trackingNumber FROM shipments WHERE shippedDate LIKE :periodPattern
+        )
+    """)
+    fun reopenOrdersForPeriod(periodPattern: String): Int
+
+    @Query("""
+        DELETE FROM shipment_lines WHERE trackingNumber IN (
+            SELECT trackingNumber FROM shipments WHERE shippedDate LIKE :periodPattern
+        )
+    """)
+    fun deleteShipmentLinesForPeriod(periodPattern: String): Int
+
+    @Query("DELETE FROM shipments WHERE shippedDate LIKE :periodPattern")
+    fun deleteShipmentsForPeriod(periodPattern: String): Int
 }
