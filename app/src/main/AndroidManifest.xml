@@ -7,12 +7,13 @@
         android:label="PRIME BUSINESS"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
-        <activity
-            android:name=".MarketplaceSettingsActivity"
-            android:exported="false" />
-        <activity
-            android:name=".SkuManagementActivity"
-            android:exported="false" />
+        <activity android:name=".OrderDataActivity" android:exported="false" />
+        <activity android:name=".DataManagementActivity" android:exported="false" />
+        <activity android:name=".FinanceDashboardActivity" android:exported="false" />
+        <activity android:name=".MarketplaceSkuMappingActivity" android:exported="false" />
+        <activity android:name=".MarketplaceImportActivity" android:exported="false" />
+        <activity android:name=".MarketplaceSettingsActivity" android:exported="false" />
+        <activity android:name=".SkuManagementActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     // This is deliberately not cleared by daily rollover or the session reset button.
     private val shippedHistory = linkedSetOf<String>()
     private var batchDate = ""
+    private var databaseLoaded = false
     @Volatile private var lastDetected = ""
     @Volatile private var accepted = false
     private var mode = 2
@@ -111,6 +112,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     shippedHistory.addAll(allTracking)
                     numbers.clear()
                     numbers.addAll(todaysTracking)
+                    databaseLoaded = true
                     saveNumbers()
                     refresh()
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
@@ -227,6 +229,39 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setOnClickListener { startActivity(Intent(this@MainActivity, MarketplaceImportActivity::class.java)) }
         }
         root.addView(importButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
+        val ordersButton = Button(this).apply {
+            text = "DATA PESANAN  •  PENDING & TERKIRIM"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFE0F2FE.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, OrderDataActivity::class.java)) }
+        }
+        root.addView(ordersButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
+        val dataButton = Button(this).apply {
+            text = "DATA & BACKUP  •  HAPUS RIWAYAT"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFFCE7E7.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, DataManagementActivity::class.java)) }
+        }
+        root.addView(dataButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
+        val financeButton = Button(this).apply {
+            text = "KEUANGAN  •  OMZET & LABA"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFFFEBC2.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, FinanceDashboardActivity::class.java)) }
+        }
+        root.addView(financeButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
 
         val marketplaceButton = Button(this).apply {
             text = "POTONGAN MARKETPLACE  •  SHOPEE & TIKTOK"
@@ -594,6 +629,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             entry("xl/worksheets/sheet1.xml", sheet)
         }
     }
+    override fun onResume() {
+        super.onResume()
+        if (!databaseLoaded || !::database.isInitialized) return
+        accepted = true
+        databaseExecutor.execute {
+            try {
+                val allTracking = database.shipmentDao().getAllTrackingNumbers()
+                val todaysTracking = database.shipmentDao().getTrackingNumbersForDate(todayKey())
+                runOnUiThread {
+                    shippedHistory.clear()
+                    shippedHistory.addAll(allTracking)
+                    numbers.clear()
+                    numbers.addAll(todaysTracking)
+                    accepted = false
+                    refresh()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { accepted = false }
+            }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         cameraProvider?.unbindAll()

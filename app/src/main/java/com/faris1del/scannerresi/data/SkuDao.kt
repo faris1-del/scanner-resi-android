@@ -15,6 +15,9 @@ interface SkuDao {
     @Query("SELECT * FROM skus WHERE skuCode = :skuCode LIMIT 1")
     fun findByCode(skuCode: String): SkuEntity?
 
+    @Query("SELECT * FROM skus WHERE productName = :productName COLLATE NOCASE LIMIT 1")
+    fun findByName(productName: String): SkuEntity?
+
     @Upsert
     fun save(sku: SkuEntity)
 

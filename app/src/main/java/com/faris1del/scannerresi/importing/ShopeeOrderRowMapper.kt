@@ -63,7 +63,7 @@ object ShopeeOrderRowMapper {
         if (status.isBlank()) return RowMappingResult.Invalid("Status Pesanan kosong untuk pesanan $orderId.")
 
         // Only orders still in the shipment workflow are candidates for pending import.
-        if (status !in setOf("Sedang Dikirim", "Telah Dikirim")) {
+        if (status !in setOf("Perlu Dikirim", "Perlu dikirim", "Sedang Dikirim", "Telah Dikirim")) {
             return RowMappingResult.Skipped("Status '$status' tidak termasuk alur pengiriman.")
         }
 

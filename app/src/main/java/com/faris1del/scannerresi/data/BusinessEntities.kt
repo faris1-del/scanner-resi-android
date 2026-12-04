@@ -91,3 +91,38 @@ data class ImportBatchEntity(
     val updatedCount: Int,
     val skippedCount: Int
 )
+
+
+@Entity(tableName = "marketplace_sku_mappings", primaryKeys = ["marketplace", "externalKey"])
+data class MarketplaceSkuMappingEntity(
+    val marketplace: String,
+    val externalKey: String,
+    val primeSkuCode: String,
+    val updatedAt: Long
+)
+
+data class UnmappedMarketplaceSku(
+    val marketplace: String,
+    val externalKey: String,
+    val productName: String,
+    val lineCount: Long
+)
+
+data class MappedMarketplaceSku(
+    val marketplace: String,
+    val externalKey: String,
+    val primeSkuCode: String,
+    val primeProductName: String
+)
+
+data class OrderOverview(
+    val orderKey: String,
+    val marketplace: String,
+    val orderId: String,
+    val trackingNumber: String?,
+    val status: String,
+    val importedAt: Long,
+    val lineCount: Int,
+    val units: Int,
+    val unmappedLines: Int
+)
