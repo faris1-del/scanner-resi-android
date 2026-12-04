@@ -1,6 +1,9 @@
 package com.faris1del.scannerresi
 
 import android.os.Bundle
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -9,18 +12,28 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.faris1del.scannerresi.data.FinancePeriodSummary
 import com.faris1del.scannerresi.data.PrimeDatabase
+import com.faris1del.scannerresi.data.ShipmentEntity
+import com.faris1del.scannerresi.data.ShipmentLineEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class FinanceDashboardActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var periodLabel: TextView
     private val database by lazy { PrimeDatabase.getInstance(applicationContext) }
     private var selectedPeriod = "DAY"
+    private var exportRows: List<FinanceExportRow> = emptyList()
+    private val createReport = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri -> if (uri != null) writeReport(uri) }
+    private data class FinanceExportRow(val shipment: ShipmentEntity, val line: ShipmentLineEntity?)
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun rupiah(value: Long) = "Rp " + String.format(Locale("id", "ID"), "%,d", value).replace(',', '.')
@@ -63,6 +76,12 @@ class FinanceDashboardActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(10))
         }
         root.addView(periodLabel)
+        root.addView(Button(this).apply {
+            text = "EKSPOR LAPORAN KEUANGAN • EXCEL"
+            isAllCaps = false
+            textSize = 11f
+            setOnClickListener { prepareExport() }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(10) })
         val scroll = ScrollView(this)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(content)
@@ -113,6 +132,112 @@ class FinanceDashboardActivity : AppCompatActivity() {
                 setPadding(0, dp(10), 0, dp(10))
             })
         }
+    }
+
+
+    private fun prepareExport() {
+        Toast.makeText(this, "Menyiapkan laporan seluruh riwayat...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            exportRows = withContext(Dispatchers.IO) {
+                val shipments = database.shipmentDao().getAllShipments()
+                val lines = database.shipmentLineDao().getAllLines().groupBy { it.trackingNumber }
+                shipments.flatMap { shipment ->
+                    val shipmentLines = lines[shipment.trackingNumber].orEmpty()
+                    if (shipmentLines.isEmpty()) listOf(FinanceExportRow(shipment, null))
+                    else shipmentLines.map { FinanceExportRow(shipment, it) }
+                }
+            }
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            createReport.launch("PRIME_Laporan_Keuangan_$stamp.xlsx")
+        }
+    }
+
+    private fun writeReport(uri: Uri) {
+        try {
+            contentResolver.openOutputStream(uri)?.use { writeXlsx(it, exportRows) }
+                ?: throw IllegalStateException("File tidak bisa ditulis.")
+            Toast.makeText(this, "Laporan Excel berhasil disimpan.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Gagal ekspor: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun writeXlsx(output: OutputStream, rows: List<FinanceExportRow>) {
+        ZipOutputStream(output).use { zip ->
+            fun entry(path: String, value: String) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(value.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            entry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>""")
+            entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+            entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Laporan Keuangan" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+            entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+            fun esc(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+            val headers = listOf("Tanggal Kirim","Nomor Resi","Marketplace","SKU PRIME","Nama Produk","Jumlah","Harga Listing","Omzet Kotor","HPP","Packing","PPh","Biaya Layanan","Affiliate","Potongan Lain","Omzet Bersih","Laba Bersih","Status Keuangan")
+            val sheet = buildString {
+                append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+                fun textCell(ref: String, value: String) {
+                    append("<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${esc(value)}</t></is></c>")
+                }
+                fun numberCell(ref: String, value: Long) { append("<c r=\"$ref\" t=\"n\"><v>$value</v></c>") }
+                append("<row r=\"1\">")
+                headers.forEachIndexed { index, header -> textCell("${columnName(index + 1)}1", header) }
+                append("</row>")
+                rows.forEachIndexed { index, item ->
+                    val rowNo = index + 2
+                    val shipment = item.shipment
+                    val line = item.line
+                    val gross = line?.let { it.listingPriceSnapshot * it.quantity } ?: 0L
+                    val pph = line?.pphAmountSnapshot ?: 0L
+                    val service = line?.serviceFeeAllocationSnapshot ?: 0L
+                    val affiliate = line?.affiliateAmountSnapshot ?: 0L
+                    val other = line?.otherFeeAmountSnapshot ?: 0L
+                    val net = gross - pph - service - affiliate - other
+                    val hpp = line?.let { it.hppSnapshot * it.quantity } ?: 0L
+                    val packing = line?.let { it.packingCostSnapshot * it.quantity } ?: 0L
+                    val profit = net - hpp - packing
+                    val strings = listOf(shipment.shippedDate, shipment.trackingNumber, shipment.marketplace.orEmpty(), line?.skuCode.orEmpty(), line?.productName.orEmpty())
+                    append("<row r=\"$rowNo\">")
+                    strings.forEachIndexed { col, value -> textCell("${columnName(col + 1)}$rowNo", value) }
+                    numberCell("F$rowNo", (line?.quantity ?: 0).toLong())
+                    numberCell("G$rowNo", line?.listingPriceSnapshot ?: 0L)
+                    numberCell("H$rowNo", gross)
+                    numberCell("I$rowNo", hpp)
+                    numberCell("J$rowNo", packing)
+                    numberCell("K$rowNo", pph)
+                    numberCell("L$rowNo", service)
+                    numberCell("M$rowNo", affiliate)
+                    numberCell("N$rowNo", other)
+                    numberCell("O$rowNo", net)
+                    numberCell("P$rowNo", profit)
+                    textCell("Q$rowNo", if (line == null) "Belum dihitung" else "Tersimpan")
+                    append("</row>")
+                }
+                append("</sheetData></worksheet>")
+            }
+            entry("xl/worksheets/sheet1.xml", sheet)
+        }
+    }
+
+    private fun columnName(number: Int): String {
+        var value = number
+        val result = StringBuilder()
+        while (value > 0) {
+            val remainder = (value - 1) % 26
+            result.insert(0, ('A'.code + remainder).toChar())
+            value = (value - 1) / 26
+        }
+        return result.toString()
     }
 
     private fun addMetric(label: String, value: String, highlight: Boolean = false) {
