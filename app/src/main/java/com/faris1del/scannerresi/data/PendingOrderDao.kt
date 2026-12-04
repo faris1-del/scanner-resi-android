@@ -30,4 +30,17 @@ interface PendingOrderDao {
 
     @Query("UPDATE pending_orders SET status = 'SHIPPED' WHERE orderKey = :orderKey")
     fun markShipped(orderKey: String)
+
+    @Query("""
+        SELECT p.orderKey AS orderKey, p.marketplace AS marketplace, p.orderId AS orderId,
+               p.trackingNumber AS trackingNumber, p.status AS status, p.importedAt AS importedAt,
+               COUNT(l.lineKey) AS lineCount, COALESCE(SUM(l.quantity), 0) AS units,
+               SUM(CASE WHEN l.primeSkuCode IS NULL OR TRIM(l.primeSkuCode) = '' THEN 1 ELSE 0 END) AS unmappedLines
+        FROM pending_orders p
+        LEFT JOIN pending_order_lines l ON l.orderKey = p.orderKey
+        WHERE (:status = 'ALL' OR p.status = :status)
+        GROUP BY p.orderKey
+        ORDER BY p.importedAt DESC
+    """)
+    fun getOrderOverview(status: String): List<OrderOverview>
 }

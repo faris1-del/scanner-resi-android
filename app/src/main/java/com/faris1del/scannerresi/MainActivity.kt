@@ -230,6 +230,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(importButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
 
+        val ordersButton = Button(this).apply {
+            text = "DATA PESANAN  •  PENDING & TERKIRIM"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFE0F2FE.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, OrderDataActivity::class.java)) }
+        }
+        root.addView(ordersButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
         val dataButton = Button(this).apply {
             text = "DATA & BACKUP  •  HAPUS RIWAYAT"
             isAllCaps = false

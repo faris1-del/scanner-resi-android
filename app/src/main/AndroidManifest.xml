@@ -7,6 +7,7 @@
         android:label="PRIME BUSINESS"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <activity android:name=".OrderDataActivity" android:exported="false" />
         <activity android:name=".DataManagementActivity" android:exported="false" />
         <activity android:name=".FinanceDashboardActivity" android:exported="false" />
         <activity android:name=".MarketplaceSkuMappingActivity" android:exported="false" />
