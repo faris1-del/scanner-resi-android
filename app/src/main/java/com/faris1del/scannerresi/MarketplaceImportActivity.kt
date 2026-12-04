@@ -103,10 +103,10 @@ class MarketplaceImportActivity : AppCompatActivity() {
                             val key = "$marketplace:$orderId"
                             val tracking = lines.firstNotNullOfOrNull { it.trackingNumber }
                             val fingerprintInput = buildString {
-                                append("tracking=").append(tracking.orEmpty()).append('\\n')
+                                append("tracking=").append(tracking.orEmpty()).append('\n')
                                 lines.map { "${it.marketplaceSku.orEmpty()}:${it.productName}:${it.quantity}:${it.listingPrice}" }
                                     .sorted()
-                                    .forEach { append(it).append('\\n') }
+                                    .forEach { append(it).append('\n') }
                             }
                             val fingerprint = MessageDigest.getInstance("SHA-256")
                                 .digest(fingerprintInput.toByteArray(Charsets.UTF_8))
