@@ -17,6 +17,9 @@ interface ShipmentDao {
     @Query("SELECT trackingNumber FROM shipments WHERE shippedDate = :date ORDER BY scannedAt DESC")
     fun getTrackingNumbersForDate(date: String): List<String>
 
+    @Query("UPDATE shipments SET marketplace = :marketplace, orderId = :orderId WHERE trackingNumber = :trackingNumber")
+    fun updateMarketplaceForShipment(trackingNumber: String, marketplace: String, orderId: String?)
+
     @Query("SELECT COUNT(*) FROM shipments WHERE shippedDate = :date")
     fun countForDate(date: String): Int
 
