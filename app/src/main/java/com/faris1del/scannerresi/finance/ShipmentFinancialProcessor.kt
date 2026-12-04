@@ -67,6 +67,12 @@ class ShipmentFinancialProcessor(private val database: PrimeDatabase) {
             if (inserted.size != result.lines.size || inserted.any { it < 0L }) {
                 throw IllegalStateException("Snapshot transaksi tidak tersimpan lengkap.")
             }
+            val orderIds = orders.map { it.orderId }.distinct()
+            database.shipmentDao().updateMarketplaceForShipment(
+                trackingNumber = trackingNumber,
+                marketplace = marketplace,
+                orderId = orderIds.singleOrNull()
+            )
             orders.forEach { database.pendingOrderDao().markShipped(it.orderKey) }
             ShipmentFinanceStatus.Recorded
         })
