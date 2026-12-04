@@ -7,6 +7,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.faris1del.scannerresi.data.MarketplaceSkuMappingEntity
 import com.faris1del.scannerresi.data.PrimeDatabase
+import com.faris1del.scannerresi.finance.ShipmentFinancialProcessor
+import com.faris1del.scannerresi.finance.ShipmentFinanceStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,15 +82,22 @@ class MarketplaceSkuMappingActivity : AppCompatActivity() {
                 .setItems(labels) { _, which ->
                     val selected = skus[which]
                     lifecycleScope.launch {
-                        withContext(Dispatchers.IO) {
+                        val result = withContext(Dispatchers.IO) {
                             database.runInTransaction {
                                 database.marketplaceSkuMappingDao().save(
                                     MarketplaceSkuMappingEntity(marketplace, externalKey, selected.skuCode, System.currentTimeMillis())
                                 )
                                 database.marketplaceSkuMappingDao().applyToPendingLines(marketplace, externalKey, selected.skuCode)
                             }
+                            var recorded = 0
+                            database.shipmentDao().getAllShipments().forEach { shipment ->
+                                if (ShipmentFinancialProcessor(database).process(shipment.trackingNumber) is ShipmentFinanceStatus.Recorded) {
+                                    recorded++
+                                }
+                            }
+                            recorded
                         }
-                        Toast.makeText(this@MarketplaceSkuMappingActivity, "$productName dipetakan ke ${selected.skuCode}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MarketplaceSkuMappingActivity, "$productName dipetakan ke ${selected.skuCode}. Transaksi keuangan baru: $result", Toast.LENGTH_LONG).show()
                         loadCandidates()
                     }
                 }

@@ -15,6 +15,7 @@ import androidx.room.withTransaction
 import com.faris1del.scannerresi.data.PendingOrderEntity
 import com.faris1del.scannerresi.data.PendingOrderLineEntity
 import com.faris1del.scannerresi.data.PrimeDatabase
+import com.faris1del.scannerresi.finance.ShipmentFinancialProcessor
 import com.faris1del.scannerresi.importing.MarketplaceOrderParser
 import com.faris1del.scannerresi.importing.RowMappingResult
 import com.faris1del.scannerresi.importing.XlsxWorkbookReader
@@ -143,6 +144,14 @@ class MarketplaceImportActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    // A resi may have been scanned before its Excel import. Retry those
+                    // already-scanned shipments now that their pending order data exists.
+                    var financeRecorded = 0
+                    database.shipmentDao().getAllShipments().forEach { shipment ->
+                        if (ShipmentFinancialProcessor(database).process(shipment.trackingNumber) is com.faris1del.scannerresi.finance.ShipmentFinanceStatus.Recorded) {
+                            financeRecorded++
+                        }
+                    }
                     buildString {
                         append("IMPORT SELESAI\n\n")
                         append("Format: ${if (format == MarketplaceOrderParser.Format.SHOPEE) "Shopee" else "TikTok Shop / Tokopedia"}\n")
@@ -150,9 +159,10 @@ class MarketplaceImportActivity : AppCompatActivity() {
                         append("Pesanan baru disimpan: $inserted\n")
                         append("Pesanan pending diperbarui: $updated\n")
                         append("Pesanan sudah selesai dilewati: $alreadyShipped\n")
+                        append("Transaksi keuangan berhasil dibuat dari resi yang sudah discan: $financeRecorded\n")
                         append("Baris dilewati: $skipped\n")
                         append("Kesalahan baris: ${errors.size}\n")
-                        append("\nPesanan yang tidak muncul dalam file tidak dihapus. Data yang sudah SHIPPED tidak ditimpa.")
+                        append("\nPesanan yang tidak muncul dalam file tidak dihapus. Data SHIPPED dan snapshot keuangan tidak ditimpa.")
                         if (errors.isNotEmpty()) append("\n\nContoh masalah:\n" + errors.joinToString("\n"))
                     }
                 }

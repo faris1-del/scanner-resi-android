@@ -25,4 +25,7 @@ interface ShipmentDao {
 
     @Query("SELECT * FROM shipments WHERE shippedDate = :date ORDER BY scannedAt DESC")
     fun getShipmentsForDate(date: String): List<ShipmentEntity>
+
+    @Query("SELECT * FROM shipments ORDER BY scannedAt DESC")
+    fun getAllShipments(): List<ShipmentEntity>
 }
