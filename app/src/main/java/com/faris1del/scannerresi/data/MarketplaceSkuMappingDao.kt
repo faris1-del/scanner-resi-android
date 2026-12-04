@@ -26,6 +26,16 @@ interface MarketplaceSkuMappingDao {
     fun getUnmappedCandidates(): List<UnmappedMarketplaceSku>
 
     @Query("""
+        SELECT m.marketplace AS marketplace, m.externalKey AS externalKey,
+               m.primeSkuCode AS primeSkuCode,
+               COALESCE(s.productName, 'SKU PRIME tidak ditemukan') AS primeProductName
+        FROM marketplace_sku_mappings m
+        LEFT JOIN skus s ON s.skuCode = m.primeSkuCode
+        ORDER BY m.marketplace, m.externalKey COLLATE NOCASE
+    """)
+    fun getAllMappings(): List<MappedMarketplaceSku>
+
+    @Query("""
         UPDATE pending_order_lines
         SET primeSkuCode = :primeSkuCode
         WHERE lineKey IN (
