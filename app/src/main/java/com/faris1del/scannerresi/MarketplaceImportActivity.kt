@@ -144,7 +144,7 @@ class MarketplaceImportActivity : AppCompatActivity() {
                     append("Pesanan unik: $uniqueOrders\n")
                     append("Pesanan tanpa nomor resi: $missingTrackingOrders\n")
                     if (marketplaceSummary.isNotEmpty()) {
-                        append("\\nRINGKASAN PER MARKETPLACE\\n")
+                        append("\nRINGKASAN PER MARKETPLACE\n")
                         marketplaceSummary.forEach { (marketplace, lines) ->
                             val orderCount = lines.map { it.orderId }.distinct().size
                             val units = lines.sumOf { it.quantity }
