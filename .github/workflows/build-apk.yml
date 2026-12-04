@@ -9,7 +9,6 @@ on:
       - "main"
       - "prime-business-scan-finance-integration"
       - "prime-business-excel-import"
-      - "prime-business-excel-import"
 
 jobs:
   build:
