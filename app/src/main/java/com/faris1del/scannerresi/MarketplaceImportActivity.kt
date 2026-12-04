@@ -26,6 +26,17 @@ import java.security.MessageDigest
 
 class MarketplaceImportActivity : AppCompatActivity() {
     private lateinit var resultView: TextView
+    private lateinit var confirmImportButton: Button
+    private lateinit var cancelImportButton: Button
+    private lateinit var content: LinearLayout
+    private data class ImportPreview(
+        val format: MarketplaceOrderParser.Format,
+        val valid: List<com.faris1del.scannerresi.importing.ImportedMarketplaceLine>,
+        val skipped: Int,
+        val invalidCount: Int,
+        val errors: List<String>
+    )
+    private var pendingPreview: ImportPreview? = null
     private val database by lazy { PrimeDatabase.getInstance(applicationContext) }
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importWorkbook(uri)
@@ -33,7 +44,7 @@ class MarketplaceImportActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val content = LinearLayout(this).apply {
+        content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(36, 32, 36, 24)
         }
@@ -68,29 +79,88 @@ class MarketplaceImportActivity : AppCompatActivity() {
             setPadding(0, 20, 0, 0)
         }
         content.addView(resultView)
+        confirmImportButton = Button(this).apply {
+            text = "KONFIRMASI & SIMPAN PESANAN"
+            visibility = android.view.View.GONE
+            setOnClickListener { confirmImport() }
+        }
+        cancelImportButton = Button(this).apply {
+            text = "BATALKAN IMPOR"
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                pendingPreview = null
+                confirmImportButton.visibility = android.view.View.GONE
+                cancelImportButton.visibility = android.view.View.GONE
+                resultView.text = "Impor dibatalkan. Tidak ada data yang disimpan."
+            }
+        }
+        content.addView(confirmImportButton)
+        content.addView(cancelImportButton)
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
     private fun importWorkbook(uri: Uri) {
-        resultView.text = "Membaca dan menyimpan pesanan..."
+        pendingPreview = null
+        confirmImportButton.visibility = android.view.View.GONE
+        cancelImportButton.visibility = android.view.View.GONE
+        resultView.text = "Membaca Excel untuk pratinjau... database belum diubah."
         lifecycleScope.launch {
-            val report = runCatching {
+            val previewResult = runCatching {
                 withContext(Dispatchers.IO) {
                     val workbook = XlsxWorkbookReader.read(contentResolver, uri)
                     val format = MarketplaceOrderParser.detect(workbook.headers)
                         ?: error("Format Excel tidak dikenali. Gunakan ekspor Shopee atau TikTok Shop/Tokopedia.")
                     val missing = MarketplaceOrderParser.validateHeaders(workbook.headers)
-                    if (missing.isNotEmpty()) error("Kolom wajib belum ditemukan: ${missing.joinToString()}")
+                    if (missing.isNotEmpty()) error("Kolom wajib belum ditemukan: \${missing.joinToString()}")
                     val valid = mutableListOf<com.faris1del.scannerresi.importing.ImportedMarketplaceLine>()
-                    var skipped = 0
                     val errors = mutableListOf<String>()
+                    var skipped = 0
+                    var invalidCount = 0
                     workbook.rows.forEachIndexed { index, row ->
                         when (val mapped = MarketplaceOrderParser.map(format, row)) {
                             is RowMappingResult.Success -> valid += mapped.line
                             is RowMappingResult.Skipped -> skipped++
-                            is RowMappingResult.Invalid -> if (errors.size < 8) errors += "Baris ${index + 2}: ${mapped.reason}"
+                            is RowMappingResult.Invalid -> {
+                                invalidCount++
+                                if (errors.size < 8) errors += "Baris \${index + 2}: \${mapped.reason}"
+                            }
                         }
                     }
+                    ImportPreview(format, valid, skipped, invalidCount, errors)
+                }
+            }
+            previewResult.onSuccess { preview ->
+                pendingPreview = preview
+                val uniqueOrders = preview.valid.map { it.marketplace to it.orderId }.distinct().size
+                resultView.text = buildString {
+                    append("PREVIEW IMPORT EXCEL\\n\\n")
+                    append("Format: \${if (preview.format == MarketplaceOrderParser.Format.SHOPEE) "Shopee" else "TikTok Shop / Tokopedia"}\\n")
+                    append("Baris produk valid: \${preview.valid.size}\\n")
+                    append("Pesanan unik: $uniqueOrders\\n")
+                    append("Baris dilewati: \${preview.skipped}\\n")
+                    append("Baris bermasalah: \${preview.invalidCount}\\n")
+                    if (preview.errors.isNotEmpty()) append("\\nContoh masalah:\\n" + preview.errors.joinToString("\\n"))
+                    append("\\nBelum ada data yang disimpan. Periksa ringkasan, lalu pilih KONFIRMASI untuk melanjutkan.")
+                }
+                confirmImportButton.visibility = android.view.View.VISIBLE
+                cancelImportButton.visibility = android.view.View.VISIBLE
+                confirmImportButton.isEnabled = preview.valid.isNotEmpty()
+                if (preview.valid.isEmpty()) resultView.append("\\n\\nTidak ada baris valid untuk disimpan.")
+            }.onFailure { error ->
+                resultView.text = "Gagal membaca Excel: \${error.message ?: "format file tidak didukung"}"
+                Toast.makeText(this@MarketplaceImportActivity, "Preview gagal", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun confirmImport() {
+        val preview = pendingPreview ?: return
+        confirmImportButton.isEnabled = false
+        cancelImportButton.isEnabled = false
+        resultView.text = "Menyimpan pesanan sesuai preview..."
+        lifecycleScope.launch {
+            val report = runCatching {
+                withContext(Dispatchers.IO) {
                     var inserted = 0
                     var updated = 0
                     var alreadyShipped = 0
@@ -98,15 +168,15 @@ class MarketplaceImportActivity : AppCompatActivity() {
                     val now = System.currentTimeMillis()
                     database.withTransaction {
                         val dao = database.pendingOrderDao()
-                        valid.groupBy { it.marketplace to it.orderId }.forEach { (identity, lines) ->
+                        preview.valid.groupBy { it.marketplace to it.orderId }.forEach { (identity, lines) ->
                             val (marketplace, orderId) = identity
                             val key = "$marketplace:$orderId"
                             val tracking = lines.firstNotNullOfOrNull { it.trackingNumber }
                             val fingerprintInput = buildString {
-                                append("tracking=").append(tracking.orEmpty()).append('\n')
-                                lines.map { "${it.marketplaceSku.orEmpty()}:${it.productName}:${it.quantity}:${it.listingPrice}" }
+                                append("tracking=").append(tracking.orEmpty()).append('\\n')
+                                lines.map { "\${it.marketplaceSku.orEmpty()}:\${it.productName}:\${it.quantity}:\${it.listingPrice}" }
                                     .sorted()
-                                    .forEach { append(it).append('\n') }
+                                    .forEach { append(it).append('\\n') }
                             }
                             val fingerprint = MessageDigest.getInstance("SHA-256")
                                 .digest(fingerprintInput.toByteArray(Charsets.UTF_8))
@@ -115,8 +185,6 @@ class MarketplaceImportActivity : AppCompatActivity() {
                             if (existing != null && existing.status != "PENDING") {
                                 alreadyShipped++
                             } else if (existing != null && existing.sourceFingerprint == fingerprint) {
-                                // Identical pending order from a repeated marketplace export:
-                                // leave its timestamp and product lines untouched.
                                 unchanged++
                             } else {
                                 if (existing == null) {
@@ -158,8 +226,6 @@ class MarketplaceImportActivity : AppCompatActivity() {
                             }
                         }
                     }
-                    // A resi may have been scanned before its Excel import. Retry those
-                    // already-scanned shipments now that their pending order data exists.
                     var financeRecorded = 0
                     database.shipmentDao().getAllShipments().forEach { shipment ->
                         if (ShipmentFinancialProcessor(database).process(shipment.trackingNumber) is com.faris1del.scannerresi.finance.ShipmentFinanceStatus.Recorded) {
@@ -167,22 +233,27 @@ class MarketplaceImportActivity : AppCompatActivity() {
                         }
                     }
                     buildString {
-                        append("IMPORT SELESAI\n\n")
-                        append("Format: ${if (format == MarketplaceOrderParser.Format.SHOPEE) "Shopee" else "TikTok Shop / Tokopedia"}\n")
-                        append("Baris produk valid: ${valid.size}\n")
-                        append("Pesanan baru disimpan: $inserted\n")
-                        append("Pesanan pending diperbarui: $updated\n")
-                        append("Pesanan identik dilewati (anti-duplikat): $unchanged\n")
-                        append("Pesanan sudah selesai dilewati: $alreadyShipped\n")
-                        append("Transaksi keuangan berhasil dibuat dari resi yang sudah discan: $financeRecorded\n")
-                        append("Baris dilewati: $skipped\n")
-                        append("Kesalahan baris: ${errors.size}\n")
-                        append("\nPesanan yang tidak muncul dalam file tidak dihapus. Data SHIPPED dan snapshot keuangan tidak ditimpa.")
-                        if (errors.isNotEmpty()) append("\n\nContoh masalah:\n" + errors.joinToString("\n"))
+                        append("IMPORT SELESAI\\n\\n")
+                        append("Format: \${if (preview.format == MarketplaceOrderParser.Format.SHOPEE) "Shopee" else "TikTok Shop / Tokopedia"}\\n")
+                        append("Baris produk valid: \${preview.valid.size}\\n")
+                        append("Pesanan baru disimpan: $inserted\\n")
+                        append("Pesanan pending diperbarui: $updated\\n")
+                        append("Pesanan identik dilewati (anti-duplikat): $unchanged\\n")
+                        append("Pesanan sudah selesai dilewati: $alreadyShipped\\n")
+                        append("Transaksi keuangan berhasil dibuat dari resi yang sudah discan: $financeRecorded\\n")
+                        append("Baris dilewati: \${preview.skipped}\\n")
+                        append("Kesalahan baris: \${preview.invalidCount}\\n")
+                        append("\\nPesanan yang tidak muncul dalam file tidak dihapus. Data SHIPPED dan snapshot keuangan tidak ditimpa.")
+                        if (preview.errors.isNotEmpty()) append("\\n\\nContoh masalah:\\n" + preview.errors.joinToString("\\n"))
                     }
                 }
-            }.getOrElse { "Gagal mengimpor Excel: ${it.message ?: "format file tidak didukung"}" }
+            }.getOrElse { "Gagal menyimpan impor: \${it.message ?: "kesalahan tidak diketahui"}" }
+            pendingPreview = null
+            confirmImportButton.visibility = android.view.View.GONE
+            cancelImportButton.visibility = android.view.View.GONE
             resultView.text = report
+            confirmImportButton.isEnabled = true
+            cancelImportButton.isEnabled = true
             Toast.makeText(this@MarketplaceImportActivity, if (report.startsWith("IMPORT SELESAI")) "Import selesai" else "Import gagal", Toast.LENGTH_LONG).show()
         }
     }
