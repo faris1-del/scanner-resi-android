@@ -16,6 +16,7 @@ import com.faris1del.scannerresi.data.MarketplaceFinanceSummary
 import com.faris1del.scannerresi.data.PrimeDatabase
 import com.faris1del.scannerresi.data.ShipmentEntity
 import com.faris1del.scannerresi.data.ShipmentLineEntity
+import com.faris1del.scannerresi.data.SkuFinanceSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -146,14 +147,14 @@ class FinanceDashboardActivity : AppCompatActivity() {
                     else dao.getDailyTrend(trendStartKey, trendEndKey)
                 Pair(
                     Triple(dao.getPeriodSummary(pattern), dao.getPreviousPeriodSummary(previousPattern), dao.getMarketplaceSummary(pattern)),
-                    trend
+                    Pair(trend, dao.getSkuPerformance(pattern))
                 )
             }
-            render(summaries.first.first, summaries.first.second, previousLabel, summaries.first.third, summaries.second)
+            render(summaries.first.first, summaries.first.second, previousLabel, summaries.first.third, summaries.second.first, summaries.second.second)
         }
     }
 
-    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String, marketplaces: List<MarketplaceFinanceSummary>, trend: List<FinanceTrendPoint>) {
+    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String, marketplaces: List<MarketplaceFinanceSummary>, trend: List<FinanceTrendPoint>, skuPerformance: List<SkuFinanceSummary>) {
         content.removeAllViews()
         addMetric("OMZET KOTOR", rupiah(s.grossRevenue), true)
         addMetric("OMZET BERSIH", rupiah(s.netRevenue), true)
@@ -201,6 +202,47 @@ class FinanceDashboardActivity : AppCompatActivity() {
                 content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
             }
         }
+        addSectionTitle("PERFORMA PRODUK / SKU")
+        if (skuPerformance.isEmpty()) {
+            addMetric("BELUM ADA DATA SKU", "Transaksi dengan rincian produk belum tersedia pada periode ini.")
+        } else {
+            skuPerformance.forEachIndexed { index, item ->
+                val margin = if (item.grossRevenue == 0L) 0.0 else item.netProfit.toDouble() * 100.0 / item.grossRevenue.toDouble()
+                val skuLabel = item.skuCode?.takeIf { it.isNotBlank() } ?: "SKU belum dipetakan"
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    setBackgroundColor(0xFFFFFFFF.toInt())
+                }
+                row.addView(TextView(this).apply {
+                    text = "${index + 1}. $skuLabel • ${item.productName}"
+                    textSize = 12f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(0xFF102B58.toInt())
+                })
+                row.addView(TextView(this).apply {
+                    text = "${item.productUnits} unit • ${item.shipmentCount} resi"
+                    textSize = 11f
+                    setTextColor(0xFF64748B.toInt())
+                    setPadding(0, dp(3), 0, 0)
+                })
+                row.addView(TextView(this).apply {
+                    text = "Omzet ${rupiah(item.grossRevenue)}"
+                    textSize = 11f
+                    setTextColor(0xFF53647A.toInt())
+                    setPadding(0, dp(5), 0, 0)
+                })
+                row.addView(TextView(this).apply {
+                    text = "Laba ${rupiah(item.netProfit)} • Margin ${String.format(Locale.US, "%.1f%%", margin)}"
+                    textSize = 12f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(if (item.netProfit < 0) 0xFFC62828.toInt() else 0xFF16845B.toInt())
+                    setPadding(0, dp(2), 0, 0)
+                })
+                content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            }
+        }
+
         addSectionTitle(if (selectedPeriod == "YEAR") "TREN OMZET & LABA • BULANAN" else "TREN OMZET & LABA • HARIAN")
         content.addView(TrendChartView(trend), LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
         addSectionTitle(if (selectedPeriod == "YEAR") "TREN PRODUK & RESI • BULANAN" else "TREN PRODUK & RESI • HARIAN")
