@@ -172,6 +172,7 @@ class MarketplaceImportActivity : AppCompatActivity() {
                         append("Baris produk valid: ${valid.size}\n")
                         append("Pesanan baru disimpan: $inserted\n")
                         append("Pesanan pending diperbarui: $updated\n")
+                        append("Pesanan identik dilewati (anti-duplikat): $unchanged\n")
                         append("Pesanan sudah selesai dilewati: $alreadyShipped\n")
                         append("Transaksi keuangan berhasil dibuat dari resi yang sudah discan: $financeRecorded\n")
                         append("Baris dilewati: $skipped\n")
