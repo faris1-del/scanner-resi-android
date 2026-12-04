@@ -81,7 +81,7 @@ class MarketplaceSkuMappingActivity : AppCompatActivity() {
             mappings.forEach { mapping ->
                 list.addView(Button(this@MarketplaceSkuMappingActivity).apply {
                     isAllCaps = false
-                    text = "${mapping.marketplace}\\n${mapping.externalKey} → ${mapping.primeSkuCode}\\n${mapping.primeProductName}\\nTEKAN UNTUK UBAH PEMETAAN"
+                    text = "${mapping.marketplace}\n${mapping.externalKey} → ${mapping.primeSkuCode}\n${mapping.primeProductName}\nTEKAN UNTUK UBAH PEMETAAN"
                     setOnClickListener { choosePrimeSku(mapping.marketplace, mapping.externalKey, mapping.externalKey) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
