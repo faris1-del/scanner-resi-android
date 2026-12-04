@@ -27,6 +27,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.faris1del.scannerresi.data.PrimeDatabase
 import com.faris1del.scannerresi.data.ShipmentEntity
 import com.faris1del.scannerresi.finance.ShipmentFinancialProcessor
+import com.faris1del.scannerresi.importing.ImportSummary
+import com.faris1del.scannerresi.importing.MarketplaceImportService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +66,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var mode = 2
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) startCamera() else Toast.makeText(this, "Izin kamera diperlukan.", Toast.LENGTH_LONG).show()
+    }
+    private val openMarketplaceExcel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            outputView.text = "Membaca Excel Shopee dan menyimpan pesanan pending..."
+            databaseExecutor.execute {
+                val outcome: Result<ImportSummary> = runCatching {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("File tidak dapat dibuka.")
+                    MarketplaceImportService(database).importShopee(bytes)
+                }
+                runOnUiThread {
+                    outcome.onSuccess { summary ->
+                        outputView.text = buildString {
+                            append("IMPORT SHOPEE SELESAI ✓\n")
+                            append("Pesanan baru: ${summary.insertedOrders}\n")
+                            append("Pesanan diperbarui: ${summary.refreshedOrders}\n")
+                            append("Baris dilewati: ${summary.skippedRows}\n")
+                            append("Baris bermasalah: ${summary.invalidRows}")
+                            if (summary.duplicateFile) append("\nFile ini sudah pernah diimpor; data tidak digandakan.")
+                            if (summary.errors.isNotEmpty()) append("\n\nCatatan:\n" + summary.errors.joinToString("\n"))
+                        }
+                        Toast.makeText(this, "Impor selesai.", Toast.LENGTH_LONG).show()
+                    }.onFailure { error ->
+                        outputView.text = "IMPORT GAGAL\n" + (error.message ?: "Terjadi kesalahan.")
+                        Toast.makeText(this, "Impor gagal.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
     private val createExcel = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -227,6 +258,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setOnClickListener { startActivity(Intent(this@MainActivity, MarketplaceSettingsActivity::class.java)) }
         }
         root.addView(marketplaceButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
+        val importButton = Button(this).apply {
+            text = "IMPORT EXCEL PESANAN  •  SHOPEE"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFFFFFFF.toInt())
+            background = panel(0xFF16877D.toInt(), 13f)
+            setOnClickListener {
+                openMarketplaceExcel.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            }
+        }
+        root.addView(importButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
 
         val summary = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
