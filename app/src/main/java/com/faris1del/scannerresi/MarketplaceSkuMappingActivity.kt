@@ -6,6 +6,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.faris1del.scannerresi.data.MarketplaceSkuMappingEntity
+import com.faris1del.scannerresi.data.MappedMarketplaceSku
 import com.faris1del.scannerresi.data.PrimeDatabase
 import com.faris1del.scannerresi.finance.ShipmentFinancialProcessor
 import com.faris1del.scannerresi.finance.ShipmentFinanceStatus
@@ -50,13 +51,16 @@ class MarketplaceSkuMappingActivity : AppCompatActivity() {
 
     private fun loadCandidates() {
         lifecycleScope.launch {
-            val candidates = withContext(Dispatchers.IO) { database.marketplaceSkuMappingDao().getUnmappedCandidates() }
+            val (candidates, mappings) = withContext(Dispatchers.IO) {
+                database.marketplaceSkuMappingDao().getUnmappedCandidates() to database.marketplaceSkuMappingDao().getAllMappings()
+            }
             list.removeAllViews()
+            list.addView(sectionTitle("BELUM DIPETAKAN (${candidates.size})"))
             if (candidates.isEmpty()) {
                 list.addView(TextView(this@MarketplaceSkuMappingActivity).apply {
                     text = "Semua produk pending sudah dipetakan ke SKU PRIME."
-                    textSize = 15f
-                    setPadding(0, dp(18), 0, dp(18))
+                    textSize = 14f
+                    setPadding(0, dp(8), 0, dp(14))
                 })
             }
             candidates.forEach { candidate ->
@@ -66,7 +70,30 @@ class MarketplaceSkuMappingActivity : AppCompatActivity() {
                     setOnClickListener { choosePrimeSku(candidate.marketplace, candidate.externalKey, candidate.productName) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
+            list.addView(sectionTitle("PEMETAAN TERSIMPAN (${mappings.size})"))
+            if (mappings.isEmpty()) {
+                list.addView(TextView(this@MarketplaceSkuMappingActivity).apply {
+                    text = "Belum ada pemetaan tersimpan."
+                    textSize = 13f
+                    setPadding(0, dp(8), 0, dp(12))
+                })
+            }
+            mappings.forEach { mapping ->
+                list.addView(Button(this@MarketplaceSkuMappingActivity).apply {
+                    isAllCaps = false
+                    text = "${mapping.marketplace}\\n${mapping.externalKey} → ${mapping.primeSkuCode}\\n${mapping.primeProductName}\\nTEKAN UNTUK UBAH PEMETAAN"
+                    setOnClickListener { choosePrimeSku(mapping.marketplace, mapping.externalKey, mapping.externalKey) }
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
         }
+    }
+
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value
+        textSize = 13f
+        setTextColor(0xFF102B58.toInt())
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setPadding(0, dp(14), 0, dp(8))
     }
 
     private fun choosePrimeSku(marketplace: String, externalKey: String, productName: String) {
