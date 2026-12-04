@@ -22,6 +22,7 @@ import com.faris1del.scannerresi.importing.XlsxWorkbookReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 class MarketplaceImportActivity : AppCompatActivity() {
     private lateinit var resultView: TextView
@@ -93,6 +94,7 @@ class MarketplaceImportActivity : AppCompatActivity() {
                     var inserted = 0
                     var updated = 0
                     var alreadyShipped = 0
+                    var unchanged = 0
                     val now = System.currentTimeMillis()
                     database.withTransaction {
                         val dao = database.pendingOrderDao()
@@ -100,10 +102,22 @@ class MarketplaceImportActivity : AppCompatActivity() {
                             val (marketplace, orderId) = identity
                             val key = "$marketplace:$orderId"
                             val tracking = lines.firstNotNullOfOrNull { it.trackingNumber }
-                            val fingerprint = lines.joinToString("|") { "${it.marketplaceSku}:${it.productName}:${it.quantity}:${it.listingPrice}" }.hashCode().toString()
+                            val fingerprintInput = buildString {
+                                append("tracking=").append(tracking.orEmpty()).append('\\n')
+                                lines.map { "${it.marketplaceSku.orEmpty()}:${it.productName}:${it.quantity}:${it.listingPrice}" }
+                                    .sorted()
+                                    .forEach { append(it).append('\\n') }
+                            }
+                            val fingerprint = MessageDigest.getInstance("SHA-256")
+                                .digest(fingerprintInput.toByteArray(Charsets.UTF_8))
+                                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
                             val existing = dao.findByMarketplaceOrder(marketplace, orderId)
                             if (existing != null && existing.status != "PENDING") {
                                 alreadyShipped++
+                            } else if (existing != null && existing.sourceFingerprint == fingerprint) {
+                                // Identical pending order from a repeated marketplace export:
+                                // leave its timestamp and product lines untouched.
+                                unchanged++
                             } else {
                                 if (existing == null) {
                                     val created = dao.insertOrder(PendingOrderEntity(
