@@ -3,7 +3,7 @@ name: Build Scanner Resi APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "prime-business-xlsx-reader" ]
   pull_request:
     branches:
       - "main"
