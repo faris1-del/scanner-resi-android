@@ -12,6 +12,14 @@ data class MarketplaceFinanceSummary(
     val netProfit: Long
 )
 
+data class FinanceTrendPoint(
+    val periodKey: String,
+    val grossRevenue: Long,
+    val netProfit: Long,
+    val productUnits: Long,
+    val shipmentCount: Int
+)
+
 data class FinancePeriodSummary(
     val shipmentCount: Int,
     val financialShipmentCount: Int,
@@ -123,5 +131,40 @@ interface ShipmentLineDao {
         ORDER BY grossRevenue DESC
     """)
     fun getMarketplaceSummary(periodPattern: String): List<MarketplaceFinanceSummary>
+
+
+    @Query("""
+        SELECT substr(s.shippedDate, 1, 10) AS periodKey,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity), 0) AS grossRevenue,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot - l.otherFeeAmountSnapshot
+            - l.hppSnapshot * l.quantity - l.packingCostSnapshot * l.quantity), 0) AS netProfit,
+          COALESCE(SUM(l.quantity), 0) AS productUnits,
+          COUNT(DISTINCT s.trackingNumber) AS shipmentCount
+        FROM shipments s
+        LEFT JOIN shipment_lines l ON l.trackingNumber = s.trackingNumber
+        WHERE substr(s.shippedDate, 1, 10) BETWEEN :startDate AND :endDate
+        GROUP BY substr(s.shippedDate, 1, 10)
+        ORDER BY periodKey ASC
+    """)
+    fun getDailyTrend(startDate: String, endDate: String): List<FinanceTrendPoint>
+
+    @Query("""
+        SELECT substr(s.shippedDate, 1, 7) AS periodKey,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity), 0) AS grossRevenue,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot - l.otherFeeAmountSnapshot
+            - l.hppSnapshot * l.quantity - l.packingCostSnapshot * l.quantity), 0) AS netProfit,
+          COALESCE(SUM(l.quantity), 0) AS productUnits,
+          COUNT(DISTINCT s.trackingNumber) AS shipmentCount
+        FROM shipments s
+        LEFT JOIN shipment_lines l ON l.trackingNumber = s.trackingNumber
+        WHERE substr(s.shippedDate, 1, 7) BETWEEN :startMonth AND :endMonth
+        GROUP BY substr(s.shippedDate, 1, 7)
+        ORDER BY periodKey ASC
+    """)
+    fun getMonthlyTrend(startMonth: String, endMonth: String): List<FinanceTrendPoint>
 
 }

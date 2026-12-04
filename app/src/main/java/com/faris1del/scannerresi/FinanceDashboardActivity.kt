@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.faris1del.scannerresi.data.FinancePeriodSummary
+import com.faris1del.scannerresi.data.FinanceTrendPoint
 import com.faris1del.scannerresi.data.MarketplaceFinanceSummary
 import com.faris1del.scannerresi.data.PrimeDatabase
 import com.faris1del.scannerresi.data.ShipmentEntity
@@ -111,6 +112,20 @@ class FinanceDashboardActivity : AppCompatActivity() {
         }
         val pattern = patternFor(now)
         val previousPattern = patternFor(previous)
+        val trendStart = now.clone() as Calendar
+        val trendEnd = now.clone() as Calendar
+        val monthlyTrend = selectedPeriod == "YEAR"
+        when (selectedPeriod) {
+            "YEAR" -> trendStart.set(Calendar.MONTH, Calendar.JANUARY)
+            "MONTH" -> trendStart.set(Calendar.DAY_OF_MONTH, 1)
+            else -> trendStart.add(Calendar.DAY_OF_YEAR, -6)
+        }
+        trendStart.set(Calendar.HOUR_OF_DAY, 0)
+        trendStart.set(Calendar.MINUTE, 0)
+        trendStart.set(Calendar.SECOND, 0)
+        trendStart.set(Calendar.MILLISECOND, 0)
+        val trendStartKey = SimpleDateFormat(if (monthlyTrend) "yyyy-MM" else "yyyy-MM-dd", Locale.US).format(trendStart.time)
+        val trendEndKey = SimpleDateFormat(if (monthlyTrend) "yyyy-MM" else "yyyy-MM-dd", Locale.US).format(trendEnd.time)
         val label = when (selectedPeriod) {
             "MONTH" -> SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(now.time)
             "YEAR" -> SimpleDateFormat("yyyy", Locale.US).format(now.time)
@@ -127,13 +142,18 @@ class FinanceDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val summaries = withContext(Dispatchers.IO) {
                 val dao = database.shipmentLineDao()
-                Triple(dao.getPeriodSummary(pattern), dao.getPreviousPeriodSummary(previousPattern), dao.getMarketplaceSummary(pattern))
+                val trend = if (monthlyTrend) dao.getMonthlyTrend(trendStartKey, trendEndKey)
+                    else dao.getDailyTrend(trendStartKey, trendEndKey)
+                Pair(
+                    Triple(dao.getPeriodSummary(pattern), dao.getPreviousPeriodSummary(previousPattern), dao.getMarketplaceSummary(pattern)),
+                    trend
+                )
             }
-            render(summaries.first, summaries.second, previousLabel, summaries.third)
+            render(summaries.first.first, summaries.first.second, previousLabel, summaries.first.third, summaries.second)
         }
     }
 
-    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String, marketplaces: List<MarketplaceFinanceSummary>) {
+    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String, marketplaces: List<MarketplaceFinanceSummary>, trend: List<FinanceTrendPoint>) {
         content.removeAllViews()
         addMetric("OMZET KOTOR", rupiah(s.grossRevenue), true)
         addMetric("OMZET BERSIH", rupiah(s.netRevenue), true)
@@ -181,6 +201,15 @@ class FinanceDashboardActivity : AppCompatActivity() {
                 content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
             }
         }
+        addSectionTitle(if (selectedPeriod == "YEAR") "TREN OMZET & LABA • BULANAN" else "TREN OMZET & LABA • HARIAN")
+        content.addView(TrendChartView(trend), LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
+        if (trend.isNotEmpty()) {
+            val units = trend.sumOf { it.productUnits }
+            val shipments = trend.sumOf { it.shipmentCount }
+            addMetric("PRODUK TERJUAL PADA GRAFIK", units.toString())
+            addMetric("RESI PADA GRAFIK", shipments.toString())
+        }
+
         if (s.shipmentCount > s.financialShipmentCount) {
             content.addView(TextView(this).apply {
                 text = "Ada ${s.shipmentCount - s.financialShipmentCount} resi belum memiliki transaksi keuangan. Periksa impor pesanan, pengaturan marketplace, dan pemetaan SKU."
@@ -297,6 +326,71 @@ class FinanceDashboardActivity : AppCompatActivity() {
         return result.toString()
     }
 
+
+
+    private inner class TrendChartView(private val points: List<FinanceTrendPoint>) : android.view.View(this) {
+        private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF64748B.toInt()
+            textSize = dp(10).toFloat()
+        }
+        private val grossPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF1769AA.toInt()
+            strokeWidth = dp(3).toFloat()
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private val profitPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF15966A.toInt()
+            strokeWidth = dp(3).toFloat()
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private val gridPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFE2E8F0.toInt()
+            strokeWidth = dp(1).toFloat()
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            if (points.isEmpty()) {
+                canvas.drawText("Belum ada transaksi pada rentang grafik ini", dp(14).toFloat(), height / 2f, textPaint)
+                return
+            }
+            val left = dp(14).toFloat()
+            val right = width - dp(14).toFloat()
+            val top = dp(28).toFloat()
+            val bottom = height - dp(34).toFloat()
+            val maxValue = points.maxOf { maxOf(it.grossRevenue, it.netProfit, 0L) }.coerceAtLeast(1L).toDouble()
+            for (i in 0..3) {
+                val y = top + (bottom - top) * i / 3f
+                canvas.drawLine(left, y, right, y, gridPaint)
+            }
+            fun drawSeries(value: (FinanceTrendPoint) -> Long, paint: android.graphics.Paint) {
+                val path = android.graphics.Path()
+                points.forEachIndexed { index, point ->
+                    val x = if (points.size == 1) (left + right) / 2f else left + (right - left) * index / (points.size - 1).toFloat()
+                    val y = bottom - ((value(point).coerceAtLeast(0L) / maxValue).toFloat() * (bottom - top))
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    canvas.drawCircle(x, y, dp(3).toFloat(), android.graphics.Paint(paint).apply { style = android.graphics.Paint.Style.FILL })
+                }
+                canvas.drawPath(path, paint)
+            }
+            drawSeries({ it.grossRevenue }, grossPaint)
+            drawSeries({ it.netProfit }, profitPaint)
+            canvas.drawLine(left, dp(12).toFloat(), left + dp(14), dp(12).toFloat(), grossPaint)
+            canvas.drawText("Omzet kotor", left + dp(19), dp(16).toFloat(), textPaint)
+            canvas.drawLine(left + dp(105), dp(12).toFloat(), left + dp(119), dp(12).toFloat(), profitPaint)
+            canvas.drawText("Laba bersih", left + dp(124), dp(16).toFloat(), textPaint)
+            val first = points.first().periodKey.takeLast(if (selectedPeriod == "YEAR") 2 else 5)
+            val last = points.last().periodKey.takeLast(if (selectedPeriod == "YEAR") 2 else 5)
+            canvas.drawText(first, left, height - dp(10).toFloat(), textPaint)
+            val lastWidth = textPaint.measureText(last)
+            canvas.drawText(last, right - lastWidth, height - dp(10).toFloat(), textPaint)
+        }
+    }
 
     private fun addSectionTitle(value: String) {
         content.addView(TextView(this).apply {
