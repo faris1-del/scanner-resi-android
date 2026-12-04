@@ -203,11 +203,11 @@ class FinanceDashboardActivity : AppCompatActivity() {
         }
         addSectionTitle(if (selectedPeriod == "YEAR") "TREN OMZET & LABA • BULANAN" else "TREN OMZET & LABA • HARIAN")
         content.addView(TrendChartView(trend), LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
+        addSectionTitle(if (selectedPeriod == "YEAR") "TREN PRODUK & RESI • BULANAN" else "TREN PRODUK & RESI • HARIAN")
+        content.addView(TrendChartView(trend, volumeMode = true), LinearLayout.LayoutParams(-1, dp(190)).apply { bottomMargin = dp(10) })
         if (trend.isNotEmpty()) {
-            val units = trend.sumOf { it.productUnits }
-            val shipments = trend.sumOf { it.shipmentCount }
-            addMetric("PRODUK TERJUAL PADA GRAFIK", units.toString())
-            addMetric("RESI PADA GRAFIK", shipments.toString())
+            addMetric("TOTAL PRODUK TERJUAL PADA GRAFIK", trend.sumOf { it.productUnits }.toString())
+            addMetric("TOTAL RESI PADA GRAFIK", trend.sumOf { it.shipmentCount }.toString())
         }
 
         if (s.shipmentCount > s.financialShipmentCount) {
@@ -328,7 +328,7 @@ class FinanceDashboardActivity : AppCompatActivity() {
 
 
 
-    private inner class TrendChartView(private val points: List<FinanceTrendPoint>) : android.view.View(this) {
+    private inner class TrendChartView(private val points: List<FinanceTrendPoint>, private val volumeMode: Boolean = false) : android.view.View(this) {
         private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF64748B.toInt()
             textSize = dp(10).toFloat()
@@ -363,7 +363,7 @@ class FinanceDashboardActivity : AppCompatActivity() {
             val right = width - dp(14).toFloat()
             val top = dp(28).toFloat()
             val bottom = height - dp(34).toFloat()
-            val maxValue = points.maxOf { maxOf(it.grossRevenue, it.netProfit, 0L) }.coerceAtLeast(1L).toDouble()
+            val maxValue = points.maxOf { if (volumeMode) maxOf(it.productUnits, it.shipmentCount.toLong()) else maxOf(it.grossRevenue, it.netProfit) }.coerceAtLeast(1L).toDouble()
             for (i in 0..3) {
                 val y = top + (bottom - top) * i / 3f
                 canvas.drawLine(left, y, right, y, gridPaint)
@@ -372,18 +372,27 @@ class FinanceDashboardActivity : AppCompatActivity() {
                 val path = android.graphics.Path()
                 points.forEachIndexed { index, point ->
                     val x = if (points.size == 1) (left + right) / 2f else left + (right - left) * index / (points.size - 1).toFloat()
-                    val y = bottom - ((value(point).coerceAtLeast(0L) / maxValue).toFloat() * (bottom - top))
+                    val y = bottom - ((value(point).coerceAtLeast(0L).toDouble() / maxValue).toFloat() * (bottom - top))
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     canvas.drawCircle(x, y, dp(3).toFloat(), android.graphics.Paint(paint).apply { style = android.graphics.Paint.Style.FILL })
                 }
                 canvas.drawPath(path, paint)
             }
-            drawSeries({ it.grossRevenue }, grossPaint)
-            drawSeries({ it.netProfit }, profitPaint)
-            canvas.drawLine(left, dp(12).toFloat(), left + dp(14), dp(12).toFloat(), grossPaint)
-            canvas.drawText("Omzet kotor", left + dp(19), dp(16).toFloat(), textPaint)
-            canvas.drawLine(left + dp(105), dp(12).toFloat(), left + dp(119), dp(12).toFloat(), profitPaint)
-            canvas.drawText("Laba bersih", left + dp(124), dp(16).toFloat(), textPaint)
+            if (volumeMode) {
+                drawSeries({ it.productUnits }, grossPaint)
+                drawSeries({ it.shipmentCount.toLong() }, profitPaint)
+                canvas.drawLine(left, dp(12).toFloat(), left + dp(14), dp(12).toFloat(), grossPaint)
+                canvas.drawText("Produk", left + dp(19), dp(16).toFloat(), textPaint)
+                canvas.drawLine(left + dp(82), dp(12).toFloat(), left + dp(96), dp(12).toFloat(), profitPaint)
+                canvas.drawText("Resi", left + dp(101), dp(16).toFloat(), textPaint)
+            } else {
+                drawSeries({ it.grossRevenue }, grossPaint)
+                drawSeries({ it.netProfit }, profitPaint)
+                canvas.drawLine(left, dp(12).toFloat(), left + dp(14), dp(12).toFloat(), grossPaint)
+                canvas.drawText("Omzet kotor", left + dp(19), dp(16).toFloat(), textPaint)
+                canvas.drawLine(left + dp(105), dp(12).toFloat(), left + dp(119), dp(12).toFloat(), profitPaint)
+                canvas.drawText("Laba bersih", left + dp(124), dp(16).toFloat(), textPaint)
+            }
             val first = points.first().periodKey.takeLast(if (selectedPeriod == "YEAR") 2 else 5)
             val last = points.last().periodKey.takeLast(if (selectedPeriod == "YEAR") 2 else 5)
             canvas.drawText(first, left, height - dp(10).toFloat(), textPaint)
