@@ -1,7 +1,6 @@
 package com.faris1del.scannerresi.importing
 
-/** Detects and maps the two observed marketplace XLSX layouts. Tokopedia and TikTok Shop
- * intentionally share the same OrderSKUList parser. */
+/** One parser for the observed TikTok Shop and Tokopedia OrderSKUList export layout. */
 object MarketplaceOrderParser {
     enum class Format { SHOPEE, TIKTOK_TOKOPEDIA }
 
@@ -44,9 +43,10 @@ object MarketplaceOrderParser {
         val sku = if (format == Format.SHOPEE) {
             value("SKU Induk").ifBlank { value("Nomor Referensi SKU") }
         } else value("Seller SKU").ifBlank { value("SKU ID") }
+        val marketplace = if (format == Format.SHOPEE) "SHOPEE" else detectTiktokChannel(row)
         return RowMappingResult.Success(
             ImportedMarketplaceLine(
-                marketplace = if (format == Format.SHOPEE) "SHOPEE" else "TIKTOK_SHOP",
+                marketplace = marketplace,
                 orderId = orderId,
                 trackingNumber = tracking,
                 orderStatus = status,
@@ -56,6 +56,14 @@ object MarketplaceOrderParser {
                 listingPrice = price
             )
         )
+    }
+
+    /** Keep channel identity where the export supplies it, while both use shared settings/parser. */
+    private fun detectTiktokChannel(row: Map<String, String>): String {
+        val channel = row.entries.firstOrNull {
+            it.key.trim().equals("Purchase Channel", true) || it.key.trim().equals("Order Channel", true)
+        }?.value?.trim().orEmpty().lowercase()
+        return if ("tokopedia" in channel) "TOKOPEDIA" else "TIKTOK_SHOP"
     }
 
     private fun validateHeadersFor(format: Format, headers: Collection<String>): List<String> {

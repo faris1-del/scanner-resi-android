@@ -32,6 +32,7 @@ interface MarketplaceSkuMappingDao {
             SELECT l.lineKey FROM pending_order_lines l
             INNER JOIN pending_orders p ON p.orderKey = l.orderKey
             WHERE p.marketplace = :marketplace
+              AND p.status = 'PENDING'
               AND COALESCE(NULLIF(l.marketplaceSku, ''), l.externalProductName) = :externalKey
         )
     """)

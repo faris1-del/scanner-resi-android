@@ -38,9 +38,24 @@ class MarketplaceOrderParserTest {
         assertEquals(16500L, result.line.listingPrice)
     }
 
+    @Test fun identifiesTokopediaChannelWithoutChangingSharedParser() {
+        val row = mapOf(
+            "Order ID" to "TOKO-1",
+            "Order Status" to "Perlu dikirim",
+            "Product Name" to "Teh Poci",
+            "Quantity" to "1",
+            "Tracking ID" to "JY2499975326",
+            "SKU Unit Original Price" to "16500",
+            "Seller SKU" to "SKU-TEH",
+            "Purchase Channel" to "Tokopedia"
+        )
+        val result = MarketplaceOrderParser.map(MarketplaceOrderParser.Format.TIKTOK_TOKOPEDIA, row) as RowMappingResult.Success
+        assertEquals("TOKOPEDIA", result.line.marketplace)
+    }
+
     @Test fun skipsTikTokDescriptionRowAndCancelledRows() {
         val row = mapOf("Order ID" to "Platform unique order ID.", "Order Status" to "Current order status.")
-        assertTrue(MarketplaceOrderParser.map(MarketplaceOrderParser.Format.TIKTOK_TOKOPEDIA, row) is RowMappingResult.Invalid)
+        assertTrue(MarketplaceOrderParser.map(MarketplaceOrderParser.Format.TIKTOK_TOKOPEDIA, row) is RowMappingResult.Skipped)
         assertTrue(MarketplaceOrderParser.map(MarketplaceOrderParser.Format.TIKTOK_TOKOPEDIA, row + mapOf(
             "Product Name" to "Tea", "Quantity" to "1", "Tracking ID" to "", "SKU Unit Original Price" to "1000", "Order Status" to "Cancelled"
         )) is RowMappingResult.Skipped)

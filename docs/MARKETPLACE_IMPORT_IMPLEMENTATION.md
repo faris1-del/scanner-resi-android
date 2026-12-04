@@ -1,19 +1,9 @@
-# Marketplace import implementation notes
+# Marketplace import and shipment finance integration
 
-## Observed export formats
-
-- Shopee `orders`: `No. Pesanan`, `Status Pesanan`, `No. Resi`, `Nama Produk`, `Jumlah`, `Harga Setelah Diskon`.
-- TikTok Shop / Tokopedia `OrderSKUList`: `Order ID`, `Order Status`, `Seller SKU`, `Product Name`, `Quantity`, `SKU Unit Original Price`, `Tracking ID`.
-- TikTok Shop / Tokopedia export includes a second descriptive row below the headers; parser skips it.
-
-## Persistence rules in this increment
-
-- Group SKU rows by marketplace + order ID before writing to Room.
-- Import only rows in the "Perlu Dikirim" / "Sedang Dikirim" workflow.
-- Keep orders without a tracking number as pending.
-- Re-import replaces line details only while the order remains PENDING.
-- Orders marked SHIPPED are not overwritten by a later import.
-- Orders absent from a partial export are not deleted.
-- Marketplace SKU is retained as external SKU; PRIME SKU mapping is a separate next increment.
-
-Import is not a final shipment/financial transaction. A shipment remains counted only after the existing scan workflow marks it shipped.
+- Shopee uses its observed orders export headers.
+- TikTok Shop and Tokopedia share the same OrderSKUList parser; when Purchase Channel or Order Channel identifies Tokopedia, the channel is retained as TOKOPEDIA.
+- Both TikTok Shop and Tokopedia use the shared TIKTOK_SHOP marketplace fee settings and tiktok listing-price field.
+- A scanned tracking number can include multiple marketplace orders. All pending orders for the same tracking number and same marketplace are combined into one financial transaction.
+- The flat service fee is charged once for the complete tracking number, not once per order or product line.
+- If one tracking number unexpectedly spans multiple marketplace settings, financial processing is held for review rather than applying the wrong fee rules.
+- Mapping changes update only PENDING order lines; historical SHIPPED lines and immutable financial snapshots are never rewritten.
