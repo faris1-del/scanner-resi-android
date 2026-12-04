@@ -131,12 +131,27 @@ class MarketplaceImportActivity : AppCompatActivity() {
             }
             previewResult.onSuccess { preview ->
                 pendingPreview = preview
-                val uniqueOrders = preview.valid.map { it.marketplace to it.orderId }.distinct().size
+                val groupedOrders = preview.valid.groupBy { it.marketplace to it.orderId }
+                val uniqueOrders = groupedOrders.size
+                val missingTrackingOrders = groupedOrders.values.count { orderLines ->
+                    orderLines.none { !it.trackingNumber.isNullOrBlank() }
+                }
+                val marketplaceSummary = preview.valid.groupBy { it.marketplace }.toSortedMap()
                 resultView.text = buildString {
                     append("PREVIEW IMPORT EXCEL\n\n")
                     append("Format: ${if (preview.format == MarketplaceOrderParser.Format.SHOPEE) "Shopee" else "TikTok Shop / Tokopedia"}\n")
                     append("Baris produk valid: ${preview.valid.size}\n")
                     append("Pesanan unik: $uniqueOrders\n")
+                    append("Pesanan tanpa nomor resi: $missingTrackingOrders\n")
+                    if (marketplaceSummary.isNotEmpty()) {
+                        append("\\nRINGKASAN PER MARKETPLACE\\n")
+                        marketplaceSummary.forEach { (marketplace, lines) ->
+                            val orderCount = lines.map { it.orderId }.distinct().size
+                            val units = lines.sumOf { it.quantity }
+                            val trackingCount = lines.mapNotNull { it.trackingNumber?.takeIf(String::isNotBlank) }.distinct().size
+                            append("$marketplace: $orderCount pesanan • ${lines.size} baris • $units unit • $trackingCount resi\\n")
+                        }
+                    }
                     append("Baris dilewati: ${preview.skipped}\n")
                     append("Baris bermasalah: ${preview.invalidCount}\n")
                     if (preview.errors.isNotEmpty()) append("\nContoh masalah:\n" + preview.errors.joinToString("\n"))
