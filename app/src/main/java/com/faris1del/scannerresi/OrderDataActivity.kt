@@ -48,7 +48,7 @@ class OrderDataActivity : AppCompatActivity() {
         root.addView(filter, LinearLayout.LayoutParams(-1, dp(46)))
         search = EditText(this).apply {
             hint = "Cari nomor pesanan atau resi"
-            singleLine = true
+            setSingleLine(true)
             textSize = 13f
             setPadding(dp(12), 0, dp(12), 0)
             setBackgroundColor(0xFFFFFFFF.toInt())
