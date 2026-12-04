@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -95,26 +96,48 @@ class FinanceDashboardActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        val now = Date()
-        val (pattern, label) = when (selectedPeriod) {
-            "MONTH" -> SimpleDateFormat("yyyy-MM", Locale.US).format(now) + "%" to SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(now)
-            "YEAR" -> SimpleDateFormat("yyyy", Locale.US).format(now) + "%" to SimpleDateFormat("yyyy", Locale.US).format(now)
-            else -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now) + "%" to SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(now)
+        val now = Calendar.getInstance()
+        val previous = now.clone() as Calendar
+        when (selectedPeriod) {
+            "MONTH" -> previous.add(Calendar.MONTH, -1)
+            "YEAR" -> previous.add(Calendar.YEAR, -1)
+            else -> previous.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        fun patternFor(calendar: Calendar): String = when (selectedPeriod) {
+            "MONTH" -> SimpleDateFormat("yyyy-MM", Locale.US).format(calendar.time) + "%"
+            "YEAR" -> SimpleDateFormat("yyyy", Locale.US).format(calendar.time) + "%"
+            else -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time) + "%"
+        }
+        val pattern = patternFor(now)
+        val previousPattern = patternFor(previous)
+        val label = when (selectedPeriod) {
+            "MONTH" -> SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(now.time)
+            "YEAR" -> SimpleDateFormat("yyyy", Locale.US).format(now.time)
+            else -> SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(now.time)
+        }
+        val previousLabel = when (selectedPeriod) {
+            "MONTH" -> SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(previous.time)
+            "YEAR" -> SimpleDateFormat("yyyy", Locale.US).format(previous.time)
+            else -> SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(previous.time)
         }
         periodLabel.text = "PERIODE: $label"
         content.removeAllViews()
         content.addView(TextView(this).apply { text = "Menghitung transaksi..."; textSize = 14f })
         lifecycleScope.launch {
-            val summary = withContext(Dispatchers.IO) { database.shipmentLineDao().getPeriodSummary(pattern) }
-            render(summary)
+            val summaries = withContext(Dispatchers.IO) {
+                val dao = database.shipmentLineDao()
+                dao.getPeriodSummary(pattern) to dao.getPreviousPeriodSummary(previousPattern)
+            }
+            render(summaries.first, summaries.second, previousLabel)
         }
     }
 
-    private fun render(s: FinancePeriodSummary) {
+    private fun render(s: FinancePeriodSummary, previous: FinancePeriodSummary, previousLabel: String) {
         content.removeAllViews()
         addMetric("OMZET KOTOR", rupiah(s.grossRevenue), true)
         addMetric("OMZET BERSIH", rupiah(s.netRevenue), true)
         addMetric("LABA BERSIH", rupiah(s.netProfit), true)
+        addMetric("PERBANDINGAN DENGAN $previousLabel", "Omzet kotor: "+growthText(s.grossRevenue, previous.grossRevenue)+"  •  Laba bersih: "+growthText(s.netProfit, previous.netProfit))
         addMetric("HPP PRODUK", rupiah(s.hppTotal))
         addMetric("BIAYA PACKING", rupiah(s.packingTotal))
         addMetric("PPh", rupiah(s.pphTotal))
@@ -238,6 +261,13 @@ class FinanceDashboardActivity : AppCompatActivity() {
             value = (value - 1) / 26
         }
         return result.toString()
+    }
+
+    private fun growthText(current: Long, previous: Long): String {
+        if (previous == 0L) return if (current == 0L) "0%" else "baru"
+        val percent = ((current - previous).toDouble() / kotlin.math.abs(previous).toDouble()) * 100.0
+        val sign = if (percent > 0) "+" else ""
+        return sign + String.format(Locale.US, "%.1f%%", percent)
     }
 
     private fun addMetric(label: String, value: String, highlight: Boolean = false) {

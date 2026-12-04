@@ -67,4 +67,38 @@ interface ShipmentLineDao {
         WHERE s.shippedDate LIKE :periodPattern
     """)
     fun getPeriodSummary(periodPattern: String): FinancePeriodSummary
+
+    @Query("""
+        SELECT
+          COUNT(DISTINCT s.trackingNumber) AS shipmentCount,
+          COUNT(DISTINCT l.trackingNumber) AS financialShipmentCount,
+          COALESCE(SUM(l.quantity), 0) AS productUnits,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity), 0) AS grossRevenue,
+          COALESCE(SUM(l.pphAmountSnapshot), 0) AS pphTotal,
+          COALESCE(SUM(l.serviceFeeAllocationSnapshot), 0) AS serviceFeeTotal,
+          COALESCE(SUM(l.affiliateAmountSnapshot), 0) AS affiliateTotal,
+          COALESCE(SUM(l.otherFeeAmountSnapshot), 0) AS otherFeeTotal,
+          COALESCE(SUM(
+            l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot
+            - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot
+            - l.otherFeeAmountSnapshot
+          ), 0) AS netRevenue,
+          COALESCE(SUM(l.hppSnapshot * l.quantity), 0) AS hppTotal,
+          COALESCE(SUM(l.packingCostSnapshot * l.quantity), 0) AS packingTotal,
+          COALESCE(SUM(
+            l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot
+            - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot
+            - l.otherFeeAmountSnapshot
+            - l.hppSnapshot * l.quantity
+            - l.packingCostSnapshot * l.quantity
+          ), 0) AS netProfit
+        FROM shipments s
+        LEFT JOIN shipment_lines l ON l.trackingNumber = s.trackingNumber
+        WHERE s.shippedDate LIKE :periodPattern
+    """)
+    fun getPreviousPeriodSummary(periodPattern: String): FinancePeriodSummary
 }
