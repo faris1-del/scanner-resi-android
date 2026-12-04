@@ -5,9 +5,23 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
+data class FinancePeriodSummary(
+    val shipmentCount: Int,
+    val financialShipmentCount: Int,
+    val productUnits: Long,
+    val grossRevenue: Long,
+    val pphTotal: Long,
+    val serviceFeeTotal: Long,
+    val affiliateTotal: Long,
+    val otherFeeTotal: Long,
+    val netRevenue: Long,
+    val hppTotal: Long,
+    val packingTotal: Long,
+    val netProfit: Long
+)
+
 @Dao
 interface ShipmentLineDao {
-    /** Immutable transaction snapshots: never replace an existing financial line. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertSnapshots(lines: List<ShipmentLineEntity>): List<Long>
 
@@ -19,4 +33,38 @@ interface ShipmentLineDao {
 
     @Query("SELECT COUNT(*) FROM shipment_lines WHERE trackingNumber = :trackingNumber")
     fun countForShipment(trackingNumber: String): Int
+
+    @Query("""
+        SELECT
+          COUNT(DISTINCT s.trackingNumber) AS shipmentCount,
+          COUNT(DISTINCT l.trackingNumber) AS financialShipmentCount,
+          COALESCE(SUM(l.quantity), 0) AS productUnits,
+          COALESCE(SUM(l.listingPriceSnapshot * l.quantity), 0) AS grossRevenue,
+          COALESCE(SUM(l.pphAmountSnapshot), 0) AS pphTotal,
+          COALESCE(SUM(l.serviceFeeAllocationSnapshot), 0) AS serviceFeeTotal,
+          COALESCE(SUM(l.affiliateAmountSnapshot), 0) AS affiliateTotal,
+          COALESCE(SUM(l.otherFeeAmountSnapshot), 0) AS otherFeeTotal,
+          COALESCE(SUM(
+            l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot
+            - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot
+            - l.otherFeeAmountSnapshot
+          ), 0) AS netRevenue,
+          COALESCE(SUM(l.hppSnapshot * l.quantity), 0) AS hppTotal,
+          COALESCE(SUM(l.packingCostSnapshot * l.quantity), 0) AS packingTotal,
+          COALESCE(SUM(
+            l.listingPriceSnapshot * l.quantity
+            - l.pphAmountSnapshot
+            - l.serviceFeeAllocationSnapshot
+            - l.affiliateAmountSnapshot
+            - l.otherFeeAmountSnapshot
+            - l.hppSnapshot * l.quantity
+            - l.packingCostSnapshot * l.quantity
+          ), 0) AS netProfit
+        FROM shipments s
+        LEFT JOIN shipment_lines l ON l.trackingNumber = s.trackingNumber
+        WHERE s.shippedDate LIKE :periodPattern
+    """)
+    fun getPeriodSummary(periodPattern: String): FinancePeriodSummary
 }

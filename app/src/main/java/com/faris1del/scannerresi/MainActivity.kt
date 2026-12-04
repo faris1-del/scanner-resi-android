@@ -228,6 +228,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(importButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
 
+        val financeButton = Button(this).apply {
+            text = "KEUANGAN  •  OMZET & LABA"
+            isAllCaps = false
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF102B58.toInt())
+            background = panel(0xFFFFEBC2.toInt(), 13f)
+            setOnClickListener { startActivity(Intent(this@MainActivity, FinanceDashboardActivity::class.java)) }
+        }
+        root.addView(financeButton, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+
         val marketplaceButton = Button(this).apply {
             text = "POTONGAN MARKETPLACE  •  SHOPEE & TIKTOK"
             isAllCaps = false
