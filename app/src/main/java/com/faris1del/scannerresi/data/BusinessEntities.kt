@@ -108,6 +108,13 @@ data class UnmappedMarketplaceSku(
     val lineCount: Long
 )
 
+data class MappedMarketplaceSku(
+    val marketplace: String,
+    val externalKey: String,
+    val primeSkuCode: String,
+    val primeProductName: String
+)
+
 data class OrderOverview(
     val orderKey: String,
     val marketplace: String,
